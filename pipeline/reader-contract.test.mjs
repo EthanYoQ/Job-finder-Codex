@@ -102,12 +102,12 @@ test('portableCommittedResultsSql unpacks certificates once, gates observations,
   assert.match(sql, /LEFT JOIN LATERAL jsonb_to_record\(/);
 });
 
-test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visibility and GRACE history', () => {
+test('Pfizer transition from prior A-grade to B-grade Delta preserves prior visibility and GRACE history', () => {
   const route = routes.find(row => row.sourceId === 'source-pfizer-china-social');
   const plan = reader.find(item => item.source.id === route.sourceId);
-  const priorAt = '2026-11-15T16:05:00.000Z';
-  const currentAt = '2026-11-19T16:05:00.000Z';
-  const priorHash = '84aaab8bad3579630eec1b12d3f09236755b3a25d0b7751ca8584a9a53a83413';
+  const priorAt = '2026-12-03T16:05:00.000Z';
+  const currentAt = '2026-12-09T00:05:00.000Z';
+  const priorHash = '44247af9aeabbb56f362594c2442bf609347ef0754533157fed387bc35bb8e81';
   const sha = value => createHash('sha256').update(value).digest('hex');
   const keptKey = `${route.sourceId}:kept`;
   const graceKey = `${route.sourceId}:grace`;
@@ -138,7 +138,7 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
   const graceRow = buildJobRow('grace', graceKey, 1, priorAt);
 
   const priorRow = {
-    id: 'pfizer-b-grade-prior',
+    id: 'pfizer-a-grade-prior',
     releaseCandidateId: 'instabox-synthetic',
     batchId: 'pfizer-prior-batch',
     sourceId: route.sourceId,
@@ -157,29 +157,45 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
     canonicalCurrentJobSetSha256: hashCanonicalStringSet([keptKey, graceKey]),
     canonicalGraceJobSetSha256: hashCanonicalStringSet([]),
     canonicalVisibleJobSetSha256: hashCanonicalStringSet([keptKey, graceKey]),
-    observations: [{ crawledAt: new Date(priorAt) }],
+    adapterVersion: '1'.repeat(64),
+    canonicalOutputSetSha256: hashCanonicalStringSet([keptKey, graceKey]),
+    observations: [{
+      observedFrom: new Date(priorAt),
+      observedTo: new Date(priorAt),
+      crawledAt: new Date(priorAt),
+      sourceId: route.sourceId,
+      sourceResultId: 'pfizer-a-grade-prior',
+      batchId: 'pfizer-prior-batch',
+      releaseCandidateId: 'instabox-synthetic',
+      sourceConfigSha256: priorHash,
+      adapterVersion: '1'.repeat(64),
+      successful: true,
+      transportSucceeded: true,
+      adapterSucceeded: true,
+      completenessVerified: true,
+      atomicCommitSucceeded: true,
+      canonicalOutputSha256: hashCanonicalStringSet([keptKey, graceKey])
+    }],
     completenessCertificateSha256: 'b'.repeat(64),
     completenessCertificate: {
-      schemaVersion: B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION,
-      counts: { finalUniqueJobCount: 2, validationDiscardCount: 0 },
-      mainTraversal: {
-        matchKeyKind: 'SOURCE_JOB_ID',
-        canonicalMatchKeySetSha256: hashCanonicalStringSet(['kept', 'grace'])
-      }
+      schemaVersion: 'a-grade-official-total-v2',
+      grade: 'A',
+      observedAt: priorAt,
+      counts: { finalUniqueJobCount: 2, validationDiscardCount: 0 }
     },
     batch: { id: 'pfizer-prior-batch', releaseCandidateId: 'instabox-synthetic', kind: 'SCHEDULED', status: 'SUCCESS' }
   };
 
   const priorOnly = selectPortableSourceSnapshots([plan], [priorRow], { currentTime: new Date(priorAt) })[0];
-  assert.equal(priorOnly.state, 'PUBLISHING');
+  assert.equal(priorOnly.state, 'PUBLISHING', JSON.stringify(priorOnly.reasons));
   assert.equal(priorOnly.health, 'HEALTHY');
-  assert.equal(priorOnly.policyId, 'STRICT_PLAN_BOUND_INDEPENDENT_TRAVERSAL_REPLAY_V2');
+  assert.equal(priorOnly.policyId, 'STRICT_PLAN_BOUND_OFFICIAL_TOTAL_REPLAY_V1');
   assert.equal(priorOnly.selectedSourceResultId, priorRow.id);
 
   const deltaRow = {
-    id: 'pfizer-a-grade-delta',
+    id: 'pfizer-b-grade-delta',
     releaseCandidateId: 'instabox-synthetic',
-    batchId: 'pfizer-a-batch',
+    batchId: 'pfizer-b-batch',
     sourceId: route.sourceId,
     sourceConfigHash: route.sourceConfigSha256,
     transportState: 'SUCCEEDED',
@@ -201,8 +217,8 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
       observedTo: new Date(currentAt),
       crawledAt: new Date(currentAt),
       sourceId: route.sourceId,
-      sourceResultId: 'pfizer-a-grade-delta',
-      batchId: 'pfizer-a-batch',
+      sourceResultId: 'pfizer-b-grade-delta',
+      batchId: 'pfizer-b-batch',
       releaseCandidateId: 'instabox-synthetic',
       sourceConfigSha256: route.sourceConfigSha256,
       adapterVersion: '1'.repeat(64),
@@ -220,8 +236,8 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
       schemaVersion: 'job-projection-delta-receipt-v1',
       binding: {
         releaseCandidateId: 'instabox-synthetic',
-        batchId: 'pfizer-a-batch',
-        sourceResultId: 'pfizer-a-grade-delta',
+        batchId: 'pfizer-b-batch',
+        sourceResultId: 'pfizer-b-grade-delta',
         sourceId: route.sourceId
       },
       verifiedAt: currentAt,
@@ -229,24 +245,24 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
       members: [
         ...(['CURRENT', 'VISIBLE'].map(setKind => ({
           releaseCandidateId: 'instabox-synthetic',
-          batchId: 'pfizer-a-batch',
+          batchId: 'pfizer-b-batch',
           sourceId: route.sourceId,
-          sourceResultId: 'pfizer-a-grade-delta',
+          sourceResultId: 'pfizer-b-grade-delta',
           setKind,
           jobKey: keptKey,
           jobKeySha256: sha(keptKey),
           lifecycleStatus: 'ACTIVE',
           missingCount: 0,
           jobProjectionSha256: hashJobPersistedProjection(keptRow),
-          lastPresentResultId: 'pfizer-a-grade-delta',
+          lastPresentResultId: 'pfizer-b-grade-delta',
           lastConfirmedObservedAt: currentAt,
           lifecycleLastSeenAt: currentAt
         }))),
         ...(['GRACE', 'VISIBLE'].map(setKind => ({
           releaseCandidateId: 'instabox-synthetic',
-          batchId: 'pfizer-a-batch',
+          batchId: 'pfizer-b-batch',
           sourceId: route.sourceId,
-          sourceResultId: 'pfizer-a-grade-delta',
+          sourceResultId: 'pfizer-b-grade-delta',
           setKind,
           jobKey: graceKey,
           jobKeySha256: sha(graceKey),
@@ -259,19 +275,21 @@ test('Pfizer transition from prior B-grade to A-grade Delta preserves prior visi
         })))
       ],
       legacyCertificate: {
-        schemaVersion: 'a-grade-official-total-v2',
-        grade: 'A',
-        observedAt: currentAt,
-        counts: { finalUniqueJobCount: 1, validationDiscardCount: 0 }
+        schemaVersion: B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION,
+        counts: { finalUniqueJobCount: 1, validationDiscardCount: 0 },
+        mainTraversal: {
+          matchKeyKind: 'SOURCE_JOB_ID',
+          canonicalMatchKeySetSha256: hashCanonicalStringSet(['kept'])
+        }
       }
     },
-    batch: { id: 'pfizer-a-batch', releaseCandidateId: 'instabox-synthetic', kind: 'SCHEDULED', status: 'SUCCESS' }
+    batch: { id: 'pfizer-b-batch', releaseCandidateId: 'instabox-synthetic', kind: 'SCHEDULED', status: 'SUCCESS' }
   };
 
   const transitioned = selectPortableSourceSnapshots([plan], [priorRow, deltaRow], { currentTime: new Date(currentAt) })[0];
   assert.equal(transitioned.state, 'PUBLISHING', JSON.stringify(transitioned.reasons));
   assert.equal(transitioned.health, 'HEALTHY');
-  assert.equal(transitioned.policyId, 'STRICT_PLAN_BOUND_OFFICIAL_TOTAL_REPLAY_V1');
+  assert.equal(transitioned.policyId, 'STRICT_PLAN_BOUND_INDEPENDENT_TRAVERSAL_REPLAY_V2');
   assert.equal(transitioned.selectedSourceResultId, deltaRow.id);
   assert.equal(transitioned.visibilityFloor, currentAt);
   const members = [
@@ -350,6 +368,47 @@ test('Organon PRIOR_COMMITTED_CONFIG_HASHES keeps prior config snapshot readable
       counts: { finalUniqueJobCount: 3, validationDiscardCount: 0 }
     },
     batch: { id: 'organon-prior-batch', releaseCandidateId: 'instabox-synthetic', kind: 'SCHEDULED', status: 'SUCCESS' }
+  };
+  const selected = selectPortableSourceSnapshots([plan], [priorRow], { currentTime: new Date(priorAt) })[0];
+  assert.equal(selected.state, 'PUBLISHING', JSON.stringify(selected.reasons));
+  assert.equal(selected.health, 'HEALTHY');
+  assert.equal(selected.selectedSourceResultId, priorRow.id);
+});
+
+test('JNJ PRIOR_COMMITTED_CONFIG_HASHES keeps prior config snapshot readable after migrating to Workday CXS', () => {
+  const route = routes.find(row => row.sourceId === 'source-johnson-innovative-medicine-social');
+  const plan = reader.find(item => item.source.id === route.sourceId);
+  const priorAt = '2026-12-03T16:05:00.000Z';
+  const priorHash = '80d9610e77965de2e15efba070735e77227c70efedb543d110bb259f75782cf3';
+  const priorRow = {
+    id: 'jnj-prior-row',
+    releaseCandidateId: 'instabox-synthetic',
+    batchId: 'jnj-prior-batch',
+    sourceId: route.sourceId,
+    sourceConfigHash: priorHash,
+    transportState: 'SUCCEEDED',
+    adapterState: 'SUCCEEDED',
+    completenessState: 'VERIFIED',
+    atomicCommitState: 'COMMITTED',
+    failureCode: null,
+    failureReason: null,
+    blockerCode: null,
+    blockerReason: null,
+    startedAt: new Date(priorAt),
+    finishedAt: new Date(priorAt),
+    dedupeOutputCount: 2,
+    canonicalCurrentJobSetSha256: hashCanonicalStringSet(['j1', 'j2']),
+    canonicalGraceJobSetSha256: hashCanonicalStringSet([]),
+    canonicalVisibleJobSetSha256: hashCanonicalStringSet(['j1', 'j2']),
+    observations: [{ crawledAt: new Date(priorAt) }],
+    completenessCertificateSha256: 'd'.repeat(64),
+    completenessCertificate: {
+      schemaVersion: 'a-grade-official-total-v2',
+      grade: 'A',
+      observedAt: priorAt,
+      counts: { finalUniqueJobCount: 2, validationDiscardCount: 0 }
+    },
+    batch: { id: 'jnj-prior-batch', releaseCandidateId: 'instabox-synthetic', kind: 'SCHEDULED', status: 'SUCCESS' }
   };
   const selected = selectPortableSourceSnapshots([plan], [priorRow], { currentTime: new Date(priorAt) })[0];
   assert.equal(selected.state, 'PUBLISHING', JSON.stringify(selected.reasons));

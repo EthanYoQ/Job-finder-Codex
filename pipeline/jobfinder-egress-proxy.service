@@ -1,0 +1,22 @@
+[Unit]
+Description=Job Finder Loopback Egress Proxy
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/opt/jobfinder-new/app
+Environment=JOBFINDER_EGRESS_PROXY_HOST=127.0.0.1
+Environment=JOBFINDER_EGRESS_PROXY_PORT=18080
+ExecStart=/opt/jobfinder-new/app/bin/node /opt/jobfinder-new/app/pipeline/egress-proxy.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

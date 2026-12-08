@@ -7,6 +7,7 @@ import { BAYER_MOKA_ENTRY } from "./bayerMokaScope";
 import { replayBayerHybridTraversal, BAYER_HYBRID_RETRIEVAL_PATH } from "./bayerMokaRenderedTraversal";
 import { acquireBrowserSourcePermit } from "./browserSourceConcurrency";
 import { assertWorkdayAvailable } from "./workdayRequestPolicy";
+import { officialPlaywrightProxyOption } from "./officialEgressProxy";
 import {
   B_GRADE_SAFE_VALIDATOR_STAGE_MESSAGES,
   tagBGradeIndependentTraversalFailure
@@ -218,7 +219,7 @@ async function captureOfficialJsonRenderedTraversalOnce(
   input: OfficialJsonRenderedTraversalCaptureInput
 ): Promise<{ observedAt: string; pages: OfficialJsonRenderedPageCapture[] }> {
   if (input.sourceId === "source-pfizer-china-social") assertWorkdayAvailable(input.entryUrl);
-  const browser = await (input.launchBrowser ?? launchProductionBrowser)();
+  const browser = await (input.launchBrowser ? input.launchBrowser() : launchProductionBrowser(input.entryUrl));
   let closePromise: Promise<void> | undefined;
   const closeBrowser = () => closePromise ??= browser.close();
   const abort = () => { void closeBrowser().catch(() => undefined); };
@@ -1071,13 +1072,15 @@ function compareUtf8(left: string, right: string): number {
   return Buffer.from(left, "utf8").compare(Buffer.from(right, "utf8"));
 }
 
-async function launchProductionBrowser(): Promise<Pick<import("playwright-core").Browser, "newContext" | "close">> {
+async function launchProductionBrowser(entryUrl: string): Promise<Pick<import("playwright-core").Browser, "newContext" | "close">> {
   const { chromium } = await import("playwright-core");
   const { FORMAL_CHROMIUM_ARGS, FORMAL_CHROMIUM_PATH } = await import("../readiness/formalBrowserPreflight");
+  const proxy = officialPlaywrightProxyOption(entryUrl);
   return chromium.launch({
     ...(process.platform === "linux"
       ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS] }
       : { channel: "chrome" as const }),
+    ...(proxy ? { proxy } : {}),
     headless: true, chromiumSandbox: true,
     timeout: 30_000
   });

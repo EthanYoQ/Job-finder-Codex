@@ -6,13 +6,28 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fixture} from './jnj-observation-fixture.mjs';
 import {loadDirectPlans} from '../scripts/direct-round.ts';
+import {buildStagedSourceCrawlPlans} from '../src/crawler/sourcePlan.ts';
+import {candidateCompanies} from '../src/data/companyRegistry.ts';
 import {createJnjCareersDomSourceFetch} from '../src/crawler/jnjCareersDomEvidence.ts';
 import {runSourceCrawl,replayStrictSourceQualityEvidence} from '../src/crawler/runSourceCrawl.ts';
+
+import {OFFICIAL_API_JSON_CONFIG} from '../src/crawler/companyRecruitmentProfiles/shared.ts';
+
+function legacyJnjDomPlan() {
+ const baseCompany=structuredClone(candidateCompanies.find(company=>company.id==='company-johnson-innovative-medicine'));
+ baseCompany.atsKind='OFFICIAL_JSON';
+ baseCompany.socialEntryUrl=JNJ_CAREERS_CHINA_FETCH_CONFIG.officialSearchUrl;
+ const plan=buildStagedSourceCrawlPlans([baseCompany])[0];
+ delete plan.workday;
+ plan.json=OFFICIAL_API_JSON_CONFIG;
+ plan.profileBoundSource={kind:'jnj-careers-china',config:JNJ_CAREERS_CHINA_FETCH_CONFIG};
+ return plan;
+}
 
 test('JNJ: bad list fields or individual native detail failures preserve old jobs while good jobs update',async t=>{
  const directory=await mkdtemp(join(tmpdir(),'jnj-row-isolation-')),oldRoot=process.env.JOBFINDER_STATE_ROOT;process.env.JOBFINDER_STATE_ROOT=directory;
  t.after(async()=>{if(oldRoot===undefined)delete process.env.JOBFINDER_STATE_ROOT;else process.env.JOBFINDER_STATE_ROOT=oldRoot;await rm(directory,{recursive:true,force:true});});
- const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-johnson-innovative-medicine-social').plan;
+ const plan=legacyJnjDomPlan();
  for(const mode of ['good','title','foreign','malformed-link','two-unbound','detail-title','missing-detail','no-apply','detail-unavailable','duplicate','missing-page']){
   const input=fixture(mode==='two-unbound'?5:3),$=load(input.list.fragment.html),second=$('[data-id="r-000002"]');
   if(mode==='title'){second.find('a').text('');input.list.fragment.items[1].links[0].title='';}
@@ -51,7 +66,7 @@ import {auditJnjCareersChinaResultSet,JNJ_CAREERS_CHINA_FETCH_CONFIG} from '../s
 import {createJnjDomRuntime} from '../src/crawler/local-browser/jnj-browser-runtime.mjs';
 
 test('JNJ native DOM atomic admission accepts good and isolated jobs with a persistable certificate',async()=>{
- const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-johnson-innovative-medicine-social').plan;
+ const plan=legacyJnjDomPlan();
  const workspaceRoot=await mkdtemp(join(tmpdir(),'jnj-atomic-isolation-'));
  try{for(const mode of ['good','bad-title','missing-detail','unbound']){
   const memory=memoryDb(),candidate={id:`synthetic-jnj-${mode}`,commitSha:'a'.repeat(40),rosterHash:'b'.repeat(64),sourcePlanHash:'c'.repeat(64),sourceConfigHash:'d'.repeat(64),adapterBundleHash:'e'.repeat(64)};
@@ -71,7 +86,7 @@ test('JNJ native DOM atomic admission accepts good and isolated jobs with a pers
 test('JNJ handles single-item last page heading Displaying N of N matching jobs across runtime, DOM audit, batch commit, and web replay',async t=>{
  const workspaceRoot=await mkdtemp(join(tmpdir(),'jnj-single-tail-'));
  t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
- const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-johnson-innovative-medicine-social').plan;
+ const plan=legacyJnjDomPlan();
  const origin='https://www.careers.jnj.com',listUrl=p=>`${origin}/en/jobs/?${p===1?'':`page=${p}&`}country=China&origin=global#results`;
  const title='Synthetic role',stamp=new Date().toISOString();
  const rows=Array.from({length:21},(_,i)=>{const id=`r-${String(i+1).padStart(6,'0')}`;return {id,url:`${origin}/en/jobs/${id}/synthetic-role/`,apply:`https://careers.jnj.com.cn/jnj/apply?exid=${id.toUpperCase()}&m=1`};});

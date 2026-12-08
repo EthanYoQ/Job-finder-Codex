@@ -64,12 +64,16 @@ test('the registered scheduler runs without the migration file and keeps source 
     assert.deepEqual(Object.fromEntries(calls.filter(({deps}) => Object.hasOwn(deps, 'sourceAttemptTimeoutMs'))
       .map(({sourceId, deps}) => [sourceId, deps.sourceAttemptTimeoutMs])), {
       'source-johnson-innovative-medicine-social': 1_800_000,
+      'source-pfizer-china-social': 1_800_000,
       'source-sanofi-china-social': 1_800_000,
       'source-novartis-social': 1_500_000,
       'source-novo-nordisk-china-social': 1_200_000
     });
-    const workdayIds = new Set(['biogen']
-      .map(company => 'source-' + company + '-china-social'));
+    const workdayIds = new Set([
+      'source-biogen-china-social',
+      'source-johnson-innovative-medicine-social',
+      'source-pfizer-china-social'
+    ]);
     const workdayPositions = calls.flatMap(({sourceId}, index) => workdayIds.has(sourceId) ? [index] : []);
     assert.deepEqual(workdayPositions.map(index => calls[index].sourceId),
       routes.filter(row => workdayIds.has(row.sourceId)).map(row => row.sourceId));

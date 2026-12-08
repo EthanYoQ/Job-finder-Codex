@@ -21,7 +21,7 @@ import { isSourceTemporarilyPaused } from "../src/release/portableSourceCoverage
 
 type Route = { sourceId: string; companyId: string; route: "PORTABLE" | "TRUE_A" | "TRUE_B"; sourceConfigSha256: string };
 const workdaySources = new Set([
-  "source-biogen-china-social"
+  "source-biogen-china-social", "source-johnson-innovative-medicine-social", "source-pfizer-china-social"
 ]);
 
 function interleaveWorkday<T extends { sourceId: string }>(routes: readonly T[]): T[] {
@@ -38,7 +38,8 @@ function interleaveWorkday<T extends { sourceId: string }>(routes: readonly T[])
   return ordered;
 }
 
-export function pacedWorkdaySourceTimeout(_sourceId: string): number | undefined {
+export function pacedWorkdaySourceTimeout(sourceId: string): number | undefined {
+  if (sourceId === "source-pfizer-china-social") return 30 * 60_000;
   return undefined;
 }
 

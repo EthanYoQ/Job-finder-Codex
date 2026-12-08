@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { officialHttpRequestDiagnostics } from "./officialHttpRequestDiagnostics";
 import { assertOfficialHttpProxyRuntime } from "./officialHttpProxyRuntime";
+import { officialEgressFetchDispatcher } from "./officialEgressProxy";
 import { observeWorkdayResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
 import { assertSourceTransportAvailable, recordOfficialHttpResponse } from "./sourceTransportObservation";
 
@@ -239,7 +240,13 @@ export async function fetchWithOfficialTimeout<T>(
       abortListener = () => reject(combined.signal.reason);
       combined.signal.addEventListener("abort", abortListener, { once: true });
     });
-    const pending = (deps.fetchImpl ?? fetch)(input, { ...init, signal: combined.signal });
+    const dispatcher = !deps.fetchImpl ? officialEgressFetchDispatcher(requestUrl) : undefined;
+    const requestInit: RequestInit & { dispatcher?: unknown } = {
+      ...init,
+      ...(dispatcher ? { dispatcher } : {}),
+      signal: combined.signal
+    };
+    const pending = (deps.fetchImpl ?? fetch)(input, requestInit);
     // Install both handlers immediately: a late rejection must never escape.
     settlement = pending.then(() => ({ rejected: false, atMs: Date.now() }),
       error => ({ rejected: true, error, atMs: Date.now() }));

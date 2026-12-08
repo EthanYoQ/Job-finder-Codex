@@ -229,9 +229,9 @@ const CANDIDATE_SEEDS: CandidateSeed[] = [
     pinyinName: "qiangsheng-chuangxin-zhiyao",
     category: "FOREIGN_PHARMA",
     status: "VERIFIED_SCRAPABLE",
-    atsKind: "OFFICIAL_JSON",
+    atsKind: "WORKDAY",
     officialWebsiteUrl: "https://www.jnj.com/",
-    socialEntryUrl: "https://www.careers.jnj.com/en/jobs/?search=&country=China&pagesize=20",
+    socialEntryUrl: "https://jj.wd5.myworkdayjobs.com/JJ",
     officialChainEvidenceUrl: "https://www.careers.jnj.com/en/"
   },
   {
@@ -273,10 +273,10 @@ const CANDIDATE_SEEDS: CandidateSeed[] = [
     pinyinName: "huirui",
     category: "FOREIGN_PHARMA",
     status: "VERIFIED_SCRAPABLE",
-    atsKind: "OFFICIAL_JSON",
+    atsKind: "WORKDAY",
     officialWebsiteUrl: "https://www.pfizer.com.cn/",
-    socialEntryUrl: "https://www.pfizer.com/about/careers/search-results",
-    officialChainEvidenceUrl: "https://www.pfizer.com/about/careers"
+    socialEntryUrl: "https://pfizer.wd1.myworkdayjobs.com/PfizerCareers",
+    officialChainEvidenceUrl: "https://www.pfizer.com/about/careers/search-results"
   },
   {
     id: "company-astrazeneca",
