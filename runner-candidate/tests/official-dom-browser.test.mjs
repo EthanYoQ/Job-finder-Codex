@@ -8,6 +8,8 @@ import { reviewCspcDomHttp } from '../src/crawler/local-browser/cspc-dom-http-re
 import { reviewBiDomHttp } from '../src/crawler/local-browser/bi-dom-http-review.ts';
 import { createOfficialJsonSourceFetch } from '../src/crawler/officialJsonSourceFetch.ts';
 import { createJnjCareersDomSourceFetch } from '../src/crawler/jnjCareersDomEvidence.ts';
+import { JNJ_CAREERS_CHINA_FETCH_CONFIG } from '../src/crawler/jnjCareersChinaSourceFetch.ts';
+import { OFFICIAL_API_JSON_CONFIG } from '../src/crawler/companyRecruitmentProfiles/shared.ts';
 import { runSourceCrawl } from '../src/crawler/runSourceCrawl.ts';
 import { capturePfizerRenderedTraversal } from '../src/crawler/pfizerRenderedTraversal.ts';
 import { createOfficialJsonRenderedTraversalValidation, parseBGradeIndependentTraversalValidation } from '../src/crawler/traversalCertificate.ts';
@@ -99,22 +101,21 @@ test('CSPC, BI, JNJ and Pfizer use original collectors on sandboxed loopback pag
     assert.equal(reviewBiDomHttp(biInput).status, 'PASS');
     assert.throws(() => reviewBiDomHttp({ ...biInput, dom: { ...bi.dom, jobs: [{ ...bi.dom.jobs[0], title: 'Mismatch' }] } }));
     const jnj = await captureOfficialDom('source-johnson-innovative-medicine-social', cua);
-    const jnjPlan = plan('source-johnson-innovative-medicine-social');
-    const jnjResult = await runSourceCrawl(jnjPlan, { fetch: createJnjCareersDomSourceFetch(jnj) });
-    assert.equal(jnjResult.truth.completenessVerified, true, JSON.stringify(jnjResult));
-    assert.equal(jnjResult.jobs.length, 2);
     assert.equal(detailTimes.length,2);
     assert(detailTimes[1]-detailTimes[0]>=1900,'Detail requests must remain spaced');
-    assert.equal((await createJnjCareersDomSourceFetch({ ...jnj, details: [] })(jnjPlan)).ok, false);
-    const memory = memoryDb(), db = memory.db, workspaceRoot = await mkdtemp(join(tmpdir(), 'jnj-direct-synthetic-'));
-    const h = 'a'.repeat(64), identity = identityForSource({ id: 'instabox-synthetic', commitSha: 'a'.repeat(40), rosterHash: h, sourcePlanHash: h, sourceConfigHash: h, adapterBundleHash: h }, jnjPlan.source.id);
-    await withPortableCrawlLease(db, async lease => {
-      const result = await runP0CrawlBatch([jnjPlan], { db, identity, now: () => new Date(), publicationPolicy: 'SOURCE_ATOMIC_LAST_GOOD_V1', portableLease: lease,
-        workspaceRoot, evidenceSubdirectory: 'evidence', fetch: async (...args) => createJnjCareersDomSourceFetch(await captureOfficialDom(jnjPlan.source.id, cua))(...args),
-        getPreviousJobs: async () => [], getRecentObservations: async () => [], isBaselineCompleted: async () => false, getTrustedCompletenessBaseline: async () => null });
-      assert.equal(result.status, 'SUCCESS', JSON.stringify(memory.rows));
-    });
-    assert.equal(memory.jobWrites(), 2);
+    const legacyJnjPlan = structuredClone(plan('source-johnson-innovative-medicine-social'));
+    delete legacyJnjPlan.workday;
+    legacyJnjPlan.source.atsKind = 'OFFICIAL_JSON';
+    legacyJnjPlan.source.officialEntryUrl = JNJ_CAREERS_CHINA_FETCH_CONFIG.officialSearchUrl;
+    legacyJnjPlan.source.officialChainEvidenceUrl = 'https://www.careers.jnj.com/en/';
+    legacyJnjPlan.json = OFFICIAL_API_JSON_CONFIG;
+    legacyJnjPlan.transientRetryPolicy = { maxRetries: 1, backoffMs: 10_000 };
+    legacyJnjPlan.transportPolicy = { primary: 'DIRECT_HTTP', fallback: 'BROWSER_SESSION', browserConcurrency: 1 };
+    legacyJnjPlan.profileBoundSource = { kind: 'jnj-careers-china', config: JNJ_CAREERS_CHINA_FETCH_CONFIG };
+    const jnjResult = await createJnjCareersDomSourceFetch(jnj)(legacyJnjPlan);
+    assert.equal(jnjResult.ok, true, JSON.stringify(jnjResult));
+    assert.equal(jnjResult.payload.jobPostings.length, 2);
+    assert.equal((await createJnjCareersDomSourceFetch({ ...jnj, details: [] })(legacyJnjPlan)).ok, false);
     const pfizerPage = await contexts[0].newPage(), pfizer = await capturePfizerRenderedTraversal(pfizerPage);
     const row = plans.find(row => row.sourceId === 'source-pfizer-china-social');
     const observedAt = pfizer[0].rawRows[0].rawPayload.capturedAt;

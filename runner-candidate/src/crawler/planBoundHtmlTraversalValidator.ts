@@ -7,6 +7,7 @@ import {
   type BGradeSafeValidatorStageMessage
 } from "./independentTraversalDiagnostics";
 import { officialBrowserTimeoutMs } from "./officialHttpRuntimeLimits";
+import { officialPlaywrightProxyArgs } from "./officialEgressProxy";
 
 export const PLAN_BOUND_HTML_TRAVERSAL_POLICIES = Object.freeze({
   "source-novartis-social": {
@@ -424,7 +425,7 @@ export async function capturePlanBoundHtmlRenderedTraversal(input: {
   try {
     const browser = await (input.launchBrowser
       ? input.launchBrowser()
-      : launchProductionBrowser(browserTimeoutMs));
+      : launchProductionBrowser(browserTimeoutMs, input.entryUrl));
     let closePromise: Promise<void> | undefined;
     const closeBrowser = () => closePromise ??= browser.close();
     const abort = () => { void closeBrowser().catch(() => undefined); };
@@ -1230,14 +1231,16 @@ async function normalizeRevealNavigation(
 }
 
 async function launchProductionBrowser(
-  browserTimeoutMs: number
+  browserTimeoutMs: number,
+  entryUrl: string
 ): Promise<Pick<import("playwright-core").Browser, "newPage" | "close">> {
   const { chromium } = await import("playwright-core");
   const { FORMAL_CHROMIUM_ARGS, FORMAL_CHROMIUM_PATH } = await import("../readiness/formalBrowserPreflight");
+  const proxyArgs = officialPlaywrightProxyArgs(entryUrl);
   return chromium.launch({
     ...(process.platform === "linux"
-      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS] }
-      : { channel: "chrome" as const }),
+      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS, ...proxyArgs] }
+      : { channel: "chrome" as const, ...(proxyArgs.length > 0 ? { args: proxyArgs } : {}) }),
     headless: true, chromiumSandbox: true,
     timeout: browserTimeoutMs
   });

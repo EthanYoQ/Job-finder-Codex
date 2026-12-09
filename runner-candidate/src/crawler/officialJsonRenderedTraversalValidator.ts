@@ -6,6 +6,8 @@ import { capturePfizerRenderedTraversal, replayPfizerRenderedRow, assertPfizerRe
 import { BAYER_MOKA_ENTRY } from "./bayerMokaScope";
 import { replayBayerHybridTraversal, BAYER_HYBRID_RETRIEVAL_PATH } from "./bayerMokaRenderedTraversal";
 import { acquireBrowserSourcePermit } from "./browserSourceConcurrency";
+import { assertWorkdayAvailable } from "./workdayRequestPolicy";
+import { officialPlaywrightProxyArgs } from "./officialEgressProxy";
 import {
   B_GRADE_SAFE_VALIDATOR_STAGE_MESSAGES,
   tagBGradeIndependentTraversalFailure
@@ -186,14 +188,14 @@ export async function captureOfficialJsonRenderedTraversal(
     const dom = await captureLocalHybridDom(input.sourceId, input.signal);
     if (dom.schemaVersion === "sanofi-cn-cua-dom-list-v1") {
       const { captureSanofiChineseIndependent } = await import("./sanofiChineseRenderedTraversal");
-      return captureSanofiChineseIndependent({ dom });
+      return captureSanofiChineseIndependent({ dom,...(input.signal?{signal:input.signal}:{}) });
     }
     if (dom.schemaVersion === "bayer-cua-dom-list-v1") {
       const { captureBayerIndependentDetails } = await import("./bayerMokaRenderedTraversal");
-      return captureBayerIndependentDetails({ dom });
+      return captureBayerIndependentDetails({ dom,...(input.signal?{signal:input.signal}:{}) });
     }
     const { captureServierIndependentDetails } = await import("./servierMokaRenderedTraversal");
-    return captureServierIndependentDetails({ dom });
+    return captureServierIndependentDetails({ dom,...(input.signal?{signal:input.signal}:{}) });
   }
   const release = await acquireBrowserSourcePermit(input.signal);
   try {
@@ -216,7 +218,8 @@ export async function captureOfficialJsonRenderedTraversal(
 async function captureOfficialJsonRenderedTraversalOnce(
   input: OfficialJsonRenderedTraversalCaptureInput
 ): Promise<{ observedAt: string; pages: OfficialJsonRenderedPageCapture[] }> {
-  const browser = await (input.launchBrowser ?? launchProductionBrowser)();
+  if (input.sourceId === "source-pfizer-china-social") assertWorkdayAvailable(input.entryUrl);
+  const browser = await (input.launchBrowser ? input.launchBrowser() : launchProductionBrowser(input.entryUrl));
   let closePromise: Promise<void> | undefined;
   const closeBrowser = () => closePromise ??= browser.close();
   const abort = () => { void closeBrowser().catch(() => undefined); };
@@ -1069,13 +1072,14 @@ function compareUtf8(left: string, right: string): number {
   return Buffer.from(left, "utf8").compare(Buffer.from(right, "utf8"));
 }
 
-async function launchProductionBrowser(): Promise<Pick<import("playwright-core").Browser, "newContext" | "close">> {
+async function launchProductionBrowser(entryUrl: string): Promise<Pick<import("playwright-core").Browser, "newContext" | "close">> {
   const { chromium } = await import("playwright-core");
   const { FORMAL_CHROMIUM_ARGS, FORMAL_CHROMIUM_PATH } = await import("../readiness/formalBrowserPreflight");
+  const proxyArgs = officialPlaywrightProxyArgs(entryUrl);
   return chromium.launch({
     ...(process.platform === "linux"
-      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS] }
-      : { channel: "chrome" as const }),
+      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS, ...proxyArgs] }
+      : { channel: "chrome" as const, ...(proxyArgs.length > 0 ? { args: proxyArgs } : {}) }),
     headless: true, chromiumSandbox: true,
     timeout: 30_000
   });

@@ -1,7 +1,7 @@
 import { isJobProjectionDeltaReceipt, hashJobPersistedProjection, jobProjectionMemberSchema, type JobProjectionDeltaReceipt, type JobProjectionMember } from "./jobProjectionDeltaReceipt";
 import { isSanofiPublicTransitionPlan, isSanofiHistoricalPublicCandidate, assertSanofiHistoricalPublicRow } from "./sanofiPublicTransition";
 import { getPortableCoverageScope } from "../release/portableCoveragePolicy";
-import { B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION, BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION, isCurrentBGradeCertificateSchema, requiresBGradeTraversalCertificate } from "../crawler/traversalCertificate";
+import { B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION, BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION, SANOFI_COMPACT_CERTIFICATE_SCHEMA_VERSION, isCurrentBGradeCertificateSchema, requiresBGradeTraversalCertificate } from "../crawler/traversalCertificate";
 import { candidateCompanies } from "../data/companyRegistry";
 import { buildStagedSourceCrawlPlans } from "../crawler/sourcePlan";
 import { supportsStrictOfficialTotalCertificate } from "../crawler/runSourceCrawl";
@@ -36,7 +36,7 @@ interface PublicReceipt {
   policyId?: typeof SOURCE_QUALITY_POLICY_ID;
   observedAt?: string;
   observation?: {crawledAt: string};
-  counts: {finalUniqueJobCount: number; validationDiscardCount: number};
+  counts: {finalUniqueJobCount: number; validationDiscardCount: number;quarantinedJobCount?:number};
   mainTraversal?: {matchKeyKind: string; canonicalMatchKeySetSha256: string};
 }
 type CommittedDelta = Pick<JobProjectionDeltaReceipt, "binding" | "verifiedAt" | "observedAt" | "members">;
@@ -51,7 +51,8 @@ export function compactCommittedCertificate(value: unknown, includeMembers = tru
     legacyCertificate: compactCommittedCertificate(c.legacyCertificate)};
   return {schemaVersion: c.schemaVersion, policyId: c.policyId, observedAt: c.observedAt,
     observation: c.observation && {crawledAt: c.observation.crawledAt},
-    counts: c.counts && {finalUniqueJobCount: c.counts.finalUniqueJobCount, validationDiscardCount: c.counts.validationDiscardCount},
+    counts: c.counts && {finalUniqueJobCount: c.counts.finalUniqueJobCount, validationDiscardCount: c.counts.validationDiscardCount,
+      quarantinedJobCount:c.counts.quarantinedJobCount??(Array.isArray(c.jobQuarantineLedger)?c.jobQuarantineLedger.length:Array.isArray(c.mainTraversal?.jobQuarantine?.ledger)?c.mainTraversal.jobQuarantine.ledger.length:0)},
     mainTraversal: c.mainTraversal && {matchKeyKind: c.mainTraversal.matchKeyKind, canonicalMatchKeySetSha256: c.mainTraversal.canonicalMatchKeySetSha256}};
 }
 
@@ -95,6 +96,7 @@ interface AcceptedPortableSource {
   historicalObservations?: Map<string, AcceptedPortableSource>;
 }
 export interface PortablePublicJob extends DatabaseSearchJobResult {
+  categoryManuallyCorrected?: true;
   companyId: string;
   sourceId: string;
   sourceResultId: string;
@@ -127,13 +129,62 @@ function supportsPublicAGrade(plan: SourceCrawlPlan): boolean {
 }
 /** Merck's reviewed page-capacity change preserves the same China publication scope.
  * Old commits remain readable only under this exact successor; issuer policy stays current. */
+const PFIZER_PRIOR_A_GRADE_HASH = "44247af9aeabbb56f362594c2442bf609347ef0754533157fed387bc35bb8e81";
+const PRIOR_COMMITTED_CONFIG_HASHES: Readonly<Record<string, { current: string; prior: readonly string[] }>> = Object.freeze({
+  "source-merck-china-social": {
+    current: "1f4b28ecba11e7fd299e51d7cd351529983d086ef18a2b5bd005e431812db212",
+    prior: ["3bce85185c99c4513a907f87fe3da9e8297392a8e0b9b1c52f57da09f2fe7d38"]
+  },
+  "source-roche-china-social": {
+    current: "d84047f262920676132c26481016cff2f60f52565d5389a1a0bf7d8701516d9c",
+    prior: ["d0e8002bbc03e3da46bbb02c30b533b5b968f38ac5db2c357c009de2eb4066ed"]
+  },
+  "source-lilly-china-social": {
+    current: "1869f5510dc347c72a64798730a11434068232a08c5ee4d1870335cf9dad12c6",
+    prior: ["34ac4d47a1b69389e567b53df64062f10ed50a1d34cb0b4876d3c9af85e68c97"]
+  },
+  "source-amgen-china-social": {
+    current: "2ca6edec5291679101ed23f0c3ee0a1963b1d9dee09aab5a63bd95108ad84672",
+    prior: ["1854166be2d563e3e9cc075df017d3f04e1f65e3b06186bb64c95a3c8676f6a6"]
+  },
+  "source-csl-china-social": {
+    current: "deea9515efd3d9327c3dce84aaf48056c2114c037783b21293888b796a182854",
+    prior: ["eb4583bc629171783b293f162837776c6f68e63b7e81cc40540b83aed6e06694"]
+  },
+  "source-johnson-innovative-medicine-social": {
+    current: "511deb35077ee9a0592517cacc5cfd054b5a577f3f80aac539f189584d60b507",
+    prior: ["80d9610e77965de2e15efba070735e77227c70efedb543d110bb259f75782cf3"]
+  },
+  "source-pfizer-china-social": {
+    current: "84aaab8bad3579630eec1b12d3f09236755b3a25d0b7751ca8584a9a53a83413",
+    prior: [PFIZER_PRIOR_A_GRADE_HASH]
+  },
+  "source-organon-china-social": {
+    current: "7530360f37f40c1df05d41622813666e217f42fb04751d410d42253f543ac8c8",
+    prior: ["d56e212c03224c44b0be11afc07709ae9b2fbfd2a69c24ce773c0f192fa603d2"]
+  }
+});
+
 export function portableCommittedConfigHashes(plan: SourceCrawlPlan): readonly string[] {
   const current = sourcePlanConfigSha256(plan);
-  return plan.source.id === "source-merck-china-social" && current === "1f4b28ecba11e7fd299e51d7cd351529983d086ef18a2b5bd005e431812db212"
-    ? [current, "3bce85185c99c4513a907f87fe3da9e8297392a8e0b9b1c52f57da09f2fe7d38"] : [current];
+  const entry = PRIOR_COMMITTED_CONFIG_HASHES[plan.source.id];
+  return entry && entry.current === current ? [current, ...entry.prior] : [current];
 }
 export function supportsPublicBGrade(plan: SourceCrawlPlan): boolean {
   return B_GRADE_PUBLIC_CONFIGS[plan.source.id] === sourcePlanConfigSha256(plan);
+}
+function supportsBGradeCertificateSchema(schemaVersion: unknown, sourceId: string): boolean {
+  if (schemaVersion === B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION) return true;
+  if (schemaVersion === BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION) return sourceId === "source-bayer-healthcare-social";
+  if (schemaVersion === SANOFI_COMPACT_CERTIFICATE_SCHEMA_VERSION) return sourceId === "source-sanofi-china-social";
+  return false;
+}
+function isPriorPfizerAGradeCommit(row: PortableSourceResultRow, plan: SourceCrawlPlan, schemaVersion: unknown): boolean {
+  return plan.source.id === "source-pfizer-china-social" &&
+    supportsPublicBGrade(plan) &&
+    row.sourceConfigHash === PFIZER_PRIOR_A_GRADE_HASH &&
+    portableCommittedConfigHashes(plan).includes(row.sourceConfigHash) &&
+    schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION;
 }
 function observedAt(receipt: PublicReceipt, row: PortableSourceResultRow): string {
   return receipt.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION ? receipt.observedAt! :
@@ -167,8 +218,8 @@ function claimedReceipt(row: PortableSourceResultRow, plan: SourceCrawlPlan): bo
     if (row.sourceConfigHash !== sourcePlanConfigSha256(plan)) return false;
   }
   return isJobProjectionDeltaReceipt(receipt) || receipt?.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA || receipt?.policyId === SOURCE_QUALITY_POLICY_ID ||
-    receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION && supportsPublicAGrade(plan) ||
-    isCurrentBGradeCertificateSchema(receipt?.schemaVersion) && supportsPublicBGrade(plan);
+    receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION && (supportsPublicAGrade(plan) || isPriorPfizerAGradeCommit(row, plan, receipt?.schemaVersion)) ||
+    supportsBGradeCertificateSchema(receipt?.schemaVersion, plan.source.id) && supportsPublicBGrade(plan);
 }
 function readCommittedSource(row: PortableSourceResultRow, plan: SourceCrawlPlan, now: Date): AcceptedPortableSource {
   const certificate = compactCommittedCertificate(row.completenessCertificate) as PublicReceipt & CommittedDelta & {legacyCertificate?: PublicReceipt};
@@ -177,10 +228,10 @@ function readCommittedSource(row: PortableSourceResultRow, plan: SourceCrawlPlan
   const historicalSanofi = isSanofiPublicTransitionPlan(plan) && isSanofiHistoricalPublicCandidate(row);
   if (historicalSanofi) assertSanofiHistoricalPublicRow(row, plan);
   const supported = receipt?.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA ? receipt.policyId === getSourceQualityPolicy(plan) :
-    receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION ? historicalSanofi || supportsPublicAGrade(plan) :
-    isCurrentBGradeCertificateSchema(receipt?.schemaVersion) && supportsPublicBGrade(plan);
+    receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION ? historicalSanofi || supportsPublicAGrade(plan) || isPriorPfizerAGradeCommit(row, plan, receipt?.schemaVersion) :
+    supportsBGradeCertificateSchema(receipt?.schemaVersion, plan.source.id) && supportsPublicBGrade(plan);
   // Keep the read boundary and current publication rules; COMMITTED owns evidence admission.
-  if (!supported || receipt.schemaVersion === BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION && plan.source.id !== "source-bayer-healthcare-social" || row.sourceId !== plan.source.id || (!historicalSanofi && !portableCommittedConfigHashes(plan).includes(row.sourceConfigHash)) ||
+  if (!supported || row.sourceId !== plan.source.id || (!historicalSanofi && !portableCommittedConfigHashes(plan).includes(row.sourceConfigHash)) ||
       row.batch.id !== row.batchId || row.batch.releaseCandidateId !== row.releaseCandidateId || row.batch.kind !== "SCHEDULED" ||
       row.transportState !== "SUCCEEDED" || row.adapterState !== "SUCCEEDED" || row.completenessState !== "VERIFIED" || row.atomicCommitState !== "COMMITTED" ||
       row.failureCode || row.failureReason || row.blockerCode || row.blockerReason ||
@@ -237,7 +288,7 @@ export function selectPortableSourceSnapshots(
     const base: PortableSourceSelection = {companyId: plan.company.id, sourceId: plan.source.id, currentConfigSha256, policyId,
       state: "HOLD", health: "UNVERIFIED", freshness: "UNKNOWN", reasons: [], visibilityFloor: null,
       selectedSourceResultId: null, lastAttemptAt: null, lastAcceptedAt: null, lastSuccessAt: null, lastAcceptedJobCount: null, selected: null};
-    const coverageHold = getPortableSourceCoverageHold(plan.source.id);
+    const coverageHold = getPortableSourceCoverageHold(plan.source.id, options.currentTime.getTime());
     if (coverageHold) return {...base, reasons: [coverageHold]};
     if (policyId === null) return {...base, reasons: ["UNSUPPORTED_CURRENT_POLICY"] as PortableSnapshotReason[]};
     const sanofiTransition = isSanofiPublicTransitionPlan(plan);
@@ -271,7 +322,8 @@ export function selectPortableSourceSnapshots(
     if (selected) {
       const {receipt, result} = selected;
       try { bindHistoricalObservations(selected, attempts, plan); } catch { integrityHold = true; }
-      const firstSameSchema = accepted.find(entry => entry.receipt.schemaVersion === receipt.schemaVersion || plan.source.id === "source-bayer-healthcare-social" && [entry.receipt.schemaVersion, receipt.schemaVersion].every(schema => schema === B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION || schema === BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION))!;
+      const firstSameSchema = accepted.find(entry => entry.receipt.schemaVersion === receipt.schemaVersion ||
+        [entry.receipt.schemaVersion, receipt.schemaVersion].every(isCurrentBGradeCertificateSchema))!;
       Object.assign(base, {selected, visibilityFloor: acceptedAt(firstSameSchema), selectedSourceResultId: result.id,
         policyId: receipt.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION ? A_GRADE_PUBLIC_POLICY : isCurrentBGradeCertificateSchema(receipt.schemaVersion) ? (receipt.schemaVersion === B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION ? B_GRADE_PUBLIC_POLICY : COMPACT_PUBLIC_POLICY) : receipt.policyId!,
         lastAcceptedAt: acceptedAt(selected), lastSuccessAt: observedAt(receipt, result), lastAcceptedJobCount: receipt.counts.finalUniqueJobCount,
@@ -330,7 +382,7 @@ export function verifiedMembers(selected: NonNullable<PortableSourceSelection["s
       key.startsWith(`${result.sourceId}:`) ? key.slice(result.sourceId.length + 1) : "");
     if (keys.some(key => !key) || hashCanonicalStringSet(keys) !== traversal.canonicalMatchKeySetSha256) throw new Error("PUBLIC_B_GRADE_FINAL_MEMBER_DRIFT");
   }
-  return selected.deltaReceipt || selected.receipt.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA ? sets.VISIBLE : sets.CURRENT;
+  return selected.deltaReceipt || selected.receipt.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA ||(selected.receipt.counts.quarantinedJobCount??0)>0 ? sets.VISIBLE : sets.CURRENT;
 }
 
 function verifiedDeltaMembers(selected: AcceptedPortableSource, members: readonly PortableLifecycleMemberRow[],
@@ -407,7 +459,8 @@ export function projectPortableSourceJobs(
       output.jobs.push({id: row.id, companyId: row.companyId, sourceId: row.sourceId, sourceResultId: selected.result.id,
         title: row.humanCorrectedTitle || row.auxiliaryChineseTitle || row.officialTitle, officialTitle: row.officialTitle,
         officialPublishedAt: row.officialPublishedAt?.toISOString() ?? null, city: row.city, cities: [...row.cities], locationRaw: row.locationRaw,
-        category: fromPrismaJobCategory(row.humanCorrectedCategory ?? row.category), isNew: row.isNew, officialUrl: row.officialUrl,
+        category: fromPrismaJobCategory(row.humanCorrectedCategory ?? row.category),
+        ...(row.humanCorrectedCategory != null ? {categoryManuallyCorrected: true as const} : {}), isNew: row.isNew, officialUrl: row.officialUrl,
         lastSeenAt, ...(deltaMember ? {lastConfirmedObservedAt: deltaMember.lastConfirmedObservedAt} : {}), inGrace: missingCount === 1});
     }
     output.jobs.sort((a, b) => compare(a.id, b.id));

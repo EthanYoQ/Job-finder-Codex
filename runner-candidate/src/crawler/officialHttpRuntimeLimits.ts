@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { officialHttpRequestDiagnostics } from "./officialHttpRequestDiagnostics";
 import { assertOfficialHttpProxyRuntime } from "./officialHttpProxyRuntime";
+import { officialEgressFetchTarget } from "./officialEgressProxy";
+import { observeWorkdayResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
+import { assertSourceTransportAvailable, recordOfficialHttpResponse } from "./sourceTransportObservation";
 
 export const DEFAULT_OFFICIAL_HTTP_TIMEOUT_MS = 45_000;
 export const DEFAULT_SOURCE_ATTEMPT_TIMEOUT_MS = 5 * 60 * 1_000;
@@ -179,7 +182,12 @@ export function officialRequestHeadersSha256(headers: HeadersInit | undefined): 
 export function currentOfficialSourceAttemptDeadlineAtMs(): number | undefined {
   return sourceAttemptContext.getStore()?.deadlineAtMs;
 }
-type OfficialHttpDependencies = { fetchImpl?: typeof fetch; timeoutMs?: number; retainSettledRequestTimeout?: boolean };
+type OfficialHttpDependencies = {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  retainSettledRequestTimeout?: boolean;
+  egressResolver?: typeof officialEgressFetchTarget;
+};
 
 export function fetchWithOfficialTimeout<T>(
   input: Parameters<typeof fetch>[0],
@@ -206,6 +214,10 @@ export async function fetchWithOfficialTimeout<T>(
   if (!deps.fetchImpl) assertOfficialHttpProxyRuntime();
   // BI signing material must not reach telemetry, even as a whole-URL digest.
   const requestUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const sourceSignal = currentOfficialSourceAttemptSignal();
+  const dispatchSignals = [sourceSignal, init.signal].filter((item): item is AbortSignal => item != null);
+  await waitForWorkdayRequest(requestUrl, dispatchSignals.length ? AbortSignal.any(dispatchSignals) : undefined);
+  assertSourceTransportAvailable();
   const diagnosticInput = requestUrl.startsWith("https://coapi.51job.com/job_list.php?")
     ? "https://coapi.51job.com/job_list.php" : input;
   const diagnostic = officialHttpRequestDiagnostics(diagnosticInput, timeoutMs);
@@ -214,7 +226,6 @@ export async function fetchWithOfficialTimeout<T>(
   let timeoutAtMs: number | undefined;
   const recordTimeout = () => { timeoutAtMs = Date.now(); };
   deadline.addEventListener("abort", recordTimeout, { once: true });
-  const sourceSignal = currentOfficialSourceAttemptSignal();
   const signals = [init.signal, sourceSignal, deadline].filter((signal): signal is AbortSignal => signal != null);
   const combined = combineAbortSignals(signals);
   const sourceDeadlineAtMs = currentOfficialSourceAttemptDeadlineAtMs();
@@ -234,15 +245,23 @@ export async function fetchWithOfficialTimeout<T>(
       abortListener = () => reject(combined.signal.reason);
       combined.signal.addEventListener("abort", abortListener, { once: true });
     });
-    const pending = (deps.fetchImpl ?? fetch)(input, { ...init, signal: combined.signal });
+    const egressTarget = !deps.fetchImpl ? (deps.egressResolver ?? officialEgressFetchTarget)(requestUrl) : undefined;
+    const requestInit: RequestInit & { dispatcher?: unknown } = {
+      ...init,
+      ...(egressTarget ? { dispatcher: egressTarget.dispatcher } : {}),
+      signal: combined.signal
+    };
+    const pending = (deps.fetchImpl ?? egressTarget?.fetchImpl ?? fetch)(input, requestInit);
     // Install both handlers immediately: a late rejection must never escape.
     settlement = pending.then(() => ({ rejected: false, atMs: Date.now() }),
       error => ({ rejected: true, error, atMs: Date.now() }));
     const response = await Promise.race([pending, aborted]);
     headersReceived = true;
     diagnostic?.("HEADERS_RECEIVED", { status: response.status });
-    if (!deps.consumeResponse) return response;
+    recordOfficialHttpResponse(response.status, response.headers.get("retry-after"));
+    await observeWorkdayResponse(requestUrl, response, combined.signal);
     combined.signal.throwIfAborted();
+    if (!deps.consumeResponse) return response;
     const result = await Promise.race([deps.consumeResponse(response), aborted]);
     combined.signal.throwIfAborted();
     diagnostic?.("BODY_COMPLETE");

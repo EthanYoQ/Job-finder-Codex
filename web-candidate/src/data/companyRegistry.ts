@@ -229,9 +229,9 @@ const CANDIDATE_SEEDS: CandidateSeed[] = [
     pinyinName: "qiangsheng-chuangxin-zhiyao",
     category: "FOREIGN_PHARMA",
     status: "VERIFIED_SCRAPABLE",
-    atsKind: "OFFICIAL_JSON",
+    atsKind: "WORKDAY",
     officialWebsiteUrl: "https://www.jnj.com/",
-    socialEntryUrl: "https://www.careers.jnj.com/en/jobs/?search=&country=China&pagesize=20",
+    socialEntryUrl: "https://jj.wd5.myworkdayjobs.com/JJ",
     officialChainEvidenceUrl: "https://www.careers.jnj.com/en/"
   },
   {
@@ -417,9 +417,9 @@ const CANDIDATE_SEEDS: CandidateSeed[] = [
     pinyinName: "csl",
     category: "FOREIGN_PHARMA",
     status: "VERIFIED_SCRAPABLE",
-    atsKind: "WORKDAY",
+    atsKind: "OFFICIAL_JSON",
     officialWebsiteUrl: "https://www.csl.com/",
-    socialEntryUrl: "https://csl.wd1.myworkdayjobs.com/zh-CN/CSL_External",
+    socialEntryUrl: "https://jobs.csl.com/en/jobs?country=china",
     officialChainEvidenceUrl: "https://www.csl.com/careers"
   },
   {
