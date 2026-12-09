@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer, request as httpRequest } from "node:http";
 import { connect as netConnect } from "node:net";
+import { chromium } from "playwright-core";
 import { createEgressProxyServer } from "../../pipeline/egress-proxy.mjs";
 import {
   buildOfficialEgressPacScript,
@@ -11,7 +12,8 @@ import {
   officialPlaywrightProxyArgs,
   officialPlaywrightProxyOption
 } from "../src/crawler/officialEgressProxy.ts";
-import { officialDomProxyArgs } from "../src/crawler/local-browser/official-dom.mjs";
+import { captureLocalOfficialDom, officialDomProxyArgs } from "../src/crawler/local-browser/official-dom.mjs";
+import { bGradeValidatorChildEnvironment } from "../src/crawler/isolatedBGradeTraversalValidator.ts";
 import { fetchWithOfficialTimeout } from "../src/crawler/officialHttpRuntimeLimits.ts";
 
 const env = { JOBFINDER_EGRESS_PROXY_URL: "http://127.0.0.1:18080" };
@@ -134,4 +136,48 @@ test("officialDomProxyArgs configures proxy PAC for CSPC and Boehringer DOM sour
     assert.deepEqual(officialDomProxyArgs(sourceId, {}), []);
   }
   assert.deepEqual(officialDomProxyArgs("source-johnson-innovative-medicine-social", env), []);
+});
+
+test("captureLocalOfficialDom forwards --proxy-pac-url to chromium.launch args", async () => {
+  const originalLaunch = chromium.launch;
+  const previousProxy = process.env.JOBFINDER_EGRESS_PROXY_URL;
+  let capturedArgs;
+  chromium.launch = async (options) => {
+    capturedArgs = options.args;
+    throw new Error("SYNTHETIC_LAUNCH_STOP");
+  };
+  process.env.JOBFINDER_EGRESS_PROXY_URL = env.JOBFINDER_EGRESS_PROXY_URL;
+  try {
+    await assert.rejects(captureLocalOfficialDom("source-cspc-social"), /SYNTHETIC_LAUNCH_STOP/);
+    assert.ok(Array.isArray(capturedArgs));
+    assert.ok(capturedArgs.some((arg) => arg.startsWith("--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,")));
+  } finally {
+    chromium.launch = originalLaunch;
+    if (previousProxy === undefined) delete process.env.JOBFINDER_EGRESS_PROXY_URL;
+    else process.env.JOBFINDER_EGRESS_PROXY_URL = previousProxy;
+  }
+});
+
+test("bGradeValidatorChildEnvironment keeps egress proxy vars while scrubbing secrets", () => {
+  const childEnv = bGradeValidatorChildEnvironment(
+    {
+      PATH: "/usr/bin",
+      JOBFINDER_EGRESS_PROXY_URL: "http://127.0.0.1:18080",
+      JOBFINDER_EGRESS_PROXY_HOSTS: ".example.cn",
+      DATABASE_URL: "secret",
+      INSTABOX_API_KEY: "secret"
+    },
+    {
+      sourceId: "source-sanofi-china-social",
+      companyId: "company-sanofi-china",
+      entryUrl: "https://jobs.sanofi.cn/",
+      sourceConfigSha256: "a".repeat(64),
+      surfaceIds: ["s1"],
+      channelIds: ["c1"]
+    }
+  );
+  assert.equal(childEnv.JOBFINDER_EGRESS_PROXY_URL, "http://127.0.0.1:18080");
+  assert.equal(childEnv.JOBFINDER_EGRESS_PROXY_HOSTS, ".example.cn");
+  assert.equal(childEnv.DATABASE_URL, undefined);
+  assert.equal(childEnv.INSTABOX_API_KEY, undefined);
 });
