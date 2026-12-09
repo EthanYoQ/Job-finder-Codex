@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { officialHttpRequestDiagnostics } from "./officialHttpRequestDiagnostics";
 import { assertOfficialHttpProxyRuntime } from "./officialHttpProxyRuntime";
-import { officialEgressFetchDispatcher } from "./officialEgressProxy";
+import { officialEgressFetchTarget } from "./officialEgressProxy";
 import { observeWorkdayResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
 import { assertSourceTransportAvailable, recordOfficialHttpResponse } from "./sourceTransportObservation";
 
@@ -182,7 +182,12 @@ export function officialRequestHeadersSha256(headers: HeadersInit | undefined): 
 export function currentOfficialSourceAttemptDeadlineAtMs(): number | undefined {
   return sourceAttemptContext.getStore()?.deadlineAtMs;
 }
-type OfficialHttpDependencies = { fetchImpl?: typeof fetch; timeoutMs?: number; retainSettledRequestTimeout?: boolean };
+type OfficialHttpDependencies = {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  retainSettledRequestTimeout?: boolean;
+  egressResolver?: typeof officialEgressFetchTarget;
+};
 
 export function fetchWithOfficialTimeout<T>(
   input: Parameters<typeof fetch>[0],
@@ -240,13 +245,13 @@ export async function fetchWithOfficialTimeout<T>(
       abortListener = () => reject(combined.signal.reason);
       combined.signal.addEventListener("abort", abortListener, { once: true });
     });
-    const dispatcher = !deps.fetchImpl ? officialEgressFetchDispatcher(requestUrl) : undefined;
+    const egressTarget = !deps.fetchImpl ? (deps.egressResolver ?? officialEgressFetchTarget)(requestUrl) : undefined;
     const requestInit: RequestInit & { dispatcher?: unknown } = {
       ...init,
-      ...(dispatcher ? { dispatcher } : {}),
+      ...(egressTarget ? { dispatcher: egressTarget.dispatcher } : {}),
       signal: combined.signal
     };
-    const pending = (deps.fetchImpl ?? fetch)(input, requestInit);
+    const pending = (deps.fetchImpl ?? egressTarget?.fetchImpl ?? fetch)(input, requestInit);
     // Install both handlers immediately: a late rejection must never escape.
     settlement = pending.then(() => ({ rejected: false, atMs: Date.now() }),
       error => ({ rejected: true, error, atMs: Date.now() }));

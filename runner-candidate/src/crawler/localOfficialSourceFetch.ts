@@ -14,7 +14,12 @@ import {reportSourceFetchFailure,sourceFetchDiagnostic} from './sourceFetchDiagn
 export function withLocalOfficialDom(http: SourceFetchFunction, captureDom = captureLocalOfficialDom): SourceFetchFunction {
   return async (plan, tracker) => {
     const sourceId = plan.source.id;
-    if (!['source-cspc-social', 'source-boehringer-ingelheim-china-social', 'source-johnson-innovative-medicine-social'].includes(sourceId)) return http(plan, tracker);
+    const usesJnjLegacyDom = sourceId === 'source-johnson-innovative-medicine-social' &&
+      plan.adapterId === 'official-json' &&
+      plan.profileBoundSource?.kind === 'jnj-careers-china';
+    if (!['source-cspc-social', 'source-boehringer-ingelheim-china-social'].includes(sourceId) && !usesJnjLegacyDom) {
+      return http(plan, tracker);
+    }
     const runStartedAt = new Date().toISOString();
     let httpResult;
     if(sourceId==='source-cspc-social'){httpResult=await http(plan,tracker);if(!httpResult.ok||httpResult.paginationEvaluation?.safeCompleteness!==true)return httpResult;}

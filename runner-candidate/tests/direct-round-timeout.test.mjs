@@ -16,8 +16,14 @@ const hooks = registerHooks({load(url, context, next) {
   const key = Object.keys(stubs).find(suffix => url.endsWith(suffix));
   return key ? {format: 'module', shortCircuit: true, source: stubs[key]} : next(url, context);
 }});
-const {loadDirectPlans, runDirectRound} = await import('../scripts/direct-round.ts');
+const {loadDirectPlans, pacedWorkdaySourceTimeout, runDirectRound} = await import('../scripts/direct-round.ts');
 hooks.deregister();
+
+test('pacedWorkdaySourceTimeout keeps 30-minute budgets consistently for Pfizer and Johnson', () => {
+  assert.equal(pacedWorkdaySourceTimeout('source-pfizer-china-social'), 1_800_000);
+  assert.equal(pacedWorkdaySourceTimeout('source-johnson-innovative-medicine-social'), 1_800_000);
+  assert.equal(pacedWorkdaySourceTimeout('source-biogen-china-social'), undefined);
+});
 
 test('the registered scheduler runs without the migration file and keeps source budgets and pacing', async () => {
   const routes = await loadDirectPlans(), calls = [];

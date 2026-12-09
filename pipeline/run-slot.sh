@@ -45,8 +45,12 @@ fi
 export JOBFINDER_SLOT="$1"
 if [[ -n ${2:-} ]]; then export JOBFINDER_ROUND_ID="$2"; else unset JOBFINDER_ROUND_ID; fi
 EGRESS_TUNNEL_ENV="/data/job-finder/egress-tunnel.env"
-if [[ ! -r $EGRESS_TUNNEL_ENV ]]; then
+if [[ ! -e $EGRESS_TUNNEL_ENV ]]; then
   exec ./bin/node --env-file="/data/job-finder/postgres.env" --env-file="/data/job-finder/runtime.env" --import tsx pipeline/run-round.ts
+fi
+if [[ ! -r $EGRESS_TUNNEL_ENV ]]; then
+  echo "egress-tunnel.env exists but is unreadable: $EGRESS_TUNNEL_ENV" >&2
+  exit 1
 fi
 
 set -a
@@ -61,6 +65,7 @@ set +a
 
 EGRESS_TUNNEL_PID=""
 NODE_CHILD_PID=""
+EGRESS_ABORTED=0
 cleanup_egress_tunnel() {
   if [[ -n $EGRESS_TUNNEL_PID ]]; then
     kill "$EGRESS_TUNNEL_PID" 2>/dev/null || true
@@ -68,10 +73,13 @@ cleanup_egress_tunnel() {
   fi
 }
 forward_egress_signal() {
+  EGRESS_ABORTED=1
   if [[ -n $NODE_CHILD_PID ]]; then
     kill -TERM "$NODE_CHILD_PID" 2>/dev/null || true
+  else
+    cleanup_egress_tunnel
+    exit 143
   fi
-  cleanup_egress_tunnel
 }
 trap cleanup_egress_tunnel EXIT
 trap forward_egress_signal TERM INT
@@ -106,10 +114,14 @@ function check() {
 check();
 ' "$JOBFINDER_EGRESS_LOCAL_PORT" "$EGRESS_TUNNEL_PID"
 
+[[ $EGRESS_ABORTED -eq 0 ]] || exit 143
 export JOBFINDER_EGRESS_PROXY_URL="http://127.0.0.1:${JOBFINDER_EGRESS_LOCAL_PORT}"
 ./bin/node --env-file="/data/job-finder/postgres.env" --env-file="/data/job-finder/runtime.env" --import tsx pipeline/run-round.ts &
 NODE_CHILD_PID=$!
 rc=0
 wait "$NODE_CHILD_PID" || rc=$?
+while kill -0 "$NODE_CHILD_PID" 2>/dev/null; do
+  wait "$NODE_CHILD_PID" || rc=$?
+done
 NODE_CHILD_PID=""
 exit "$rc"

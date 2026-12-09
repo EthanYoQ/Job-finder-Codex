@@ -22,6 +22,12 @@ const cases = [
   ["source-qilu-social", "社会招聘资深专员/高级专员(J11149)", "职能", "人力资源"],
   ["source-hengrui-social", "RWE统计师-生物统计与编程部-中央医学事务部", "医学事务", undefined],
   ["source-hengrui-social", "注册安全工程师-邛崃羊安", "生产/工程", "工程技术"],
+  ["source-novartis-social", "IP（生物）专家", "职能", "法务合规"],
+  ["source-novartis-social", "System Admin", "其他", undefined],
+  ["source-novartis-social", "Admin Assistant", "职能", "行政"],
+  ["source-novartis-social", "Principal Physician", "研发/科学", "临床科学"],
+  ["source-hengrui-social", "上游工艺工程师", "生产/工程", "工程技术"],
+  ["source-hengrui-social", "下游工艺部门经理", "生产/工程", "生产制造"],
 ];
 
 const oldJobs = cases.map(([sourceId, officialTitle], index) => ({
@@ -528,6 +534,8 @@ test("public search resolves official locality aliases, Tier labels and distinct
     ].map(([raw, city]) => ["source-pfizer-china-social", raw, "医学信息沟通专员", [city]]),
     ["source-pfizer-china-social", "CHN - Hubei (Tier 3)", "辉瑞生物制药+零售关键客户专员+武汉", ["武汉"]],
     ["source-pfizer-china-social", "CHN - Hunan (Tier 3)", "医学信息沟通专员-武汉", ["城市待核"]],
+    ["source-astrazeneca-social", "安徽", "Medical Rep - Qingyang", ["城市待核"]],
+    ["source-novo-nordisk-china-social", "China, Jinlin", "医药代表-吉林市", ["吉林"]],
     ["source-msd-china-social", "Nanning、Qionghai", "销售代表", ["南宁", "琼海"]],
     ["source-merck-china-social", "Beijing, Beijing, China", "Product Manager", ["北京"]],
     ["source-takeda-china-social", "Remote", "MCR, GI, Hohhot", ["呼和浩特"]],
@@ -569,6 +577,17 @@ test("province-only facets match the public province filter and exclude named ci
   assert.equal(query("江苏", "仅明确到省").totalJobs, 0);
   assert.equal(query("山东", "济南").totalJobs, 0);
   assert.equal(query("山东", "城市待核").totalJobs, 0);
+});
+
+test("Novo Jinlin title-corroborated 吉林 is searchable under 吉林 city filter", () => {
+  const jilinRow = { ...oldJobs[0], sourceId: "source-novo-nordisk-china-social", officialTitle: "医药代表-吉林市",
+    city: "城市待核", cities: ["城市待核"], locationRaw: "China, Jinlin" };
+  const bareRow = { ...oldJobs[0], id: "bare", sourceId: "source-novo-nordisk-china-social", officialTitle: "医药代表",
+    city: "城市待核", cities: ["城市待核"], locationRaw: "China, Jinlin" };
+  const saved = { ...snapshot, companies: [{ ...snapshot.companies[0], jobs: [jilinRow, bareRow] }] };
+  const res = searchPortableSnapshot({ city: "吉林" }, saved);
+  assert.equal(res.totalJobs, 1);
+  assert.equal(res.companies[0].jobs[0].id, jilinRow.id);
 });
 
 test("December 2026 classification expansion keeps QA/Biostat/IT/Other gates green", () => {
@@ -626,10 +645,10 @@ test("December 2026 city resolutions cover Novartis, AbbVie, Lilly, BMS, CSL, As
     ["source-novartis-social", "Qingyang (Gansu Province)", "医药代表", ["庆阳"]],
     ["source-novartis-social", "Bozhou (Anhui Province)", "医药代表", ["亳州"]],
     ["source-novartis-social", "Xingyi (Guizhou Province)", "医药代表", ["兴义"]],
-    ["source-abbvie-china-social", "Guangyuan, Sichuan", "Medical Rep", ["广元"]],
-    ["source-abbvie-china-social", "Shangqiu, Henan", "Medical Specialist", ["商丘"]],
-    ["source-abbvie-china-social", "Tongliao, Inner Mongolia", "Medical Rep", ["通辽"]],
-    ["source-abbvie-china-social", "Baoding, Hebei", "Medical Rep", ["保定"]],
+    ["source-abbvie-china-social", "Guangyuan, Sichuan", "Medical Rep", ["城市待核"]],
+    ["source-abbvie-china-social", "Shangqiu, Henan", "Medical Specialist", ["城市待核"]],
+    ["source-abbvie-china-social", "Tongliao, Inner Mongolia", "Medical Rep", ["城市待核"]],
+    ["source-abbvie-china-social", "Baoding, Hebei", "Medical Rep", ["城市待核"]],
     ["source-astrazeneca-social", "江苏 泰州市", "Business Analyst", ["泰州"]],
     ["source-bms-china-social", "Shaoguan - CN", "Medical Specialist", ["韶关"]],
     ["source-bms-china-social", "Field - China", "Account Executive", ["城市待核"]],

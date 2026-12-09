@@ -1,5 +1,5 @@
 import { acquireBrowserSourcePermit } from "./browserSourceConcurrency";
-import { officialPlaywrightProxyOption } from "./officialEgressProxy";
+import { officialPlaywrightProxyArgs } from "./officialEgressProxy";
 
 export interface QiluRenderedUiPageCapture {
   pageNumber: number;
@@ -116,12 +116,11 @@ export async function captureQiluRenderedUiTraversal(input: {
 async function launchProductionBrowser(entryUrl: string): Promise<Pick<import("playwright-core").Browser, "newPage" | "close">> {
   const { chromium } = await import("playwright-core");
   const { FORMAL_CHROMIUM_ARGS, FORMAL_CHROMIUM_PATH } = await import("../readiness/formalBrowserPreflight");
-  const proxy = officialPlaywrightProxyOption(entryUrl);
+  const proxyArgs = officialPlaywrightProxyArgs(entryUrl);
   return chromium.launch({
     ...(process.platform === "linux"
-      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS] }
-      : { channel: "chrome" as const }),
-    ...(proxy ? { proxy } : {}),
+      ? { executablePath: FORMAL_CHROMIUM_PATH, args: [...FORMAL_CHROMIUM_ARGS, ...proxyArgs] }
+      : { channel: "chrome" as const, ...(proxyArgs.length > 0 ? { args: proxyArgs } : {}) }),
     headless: true, chromiumSandbox: true,
     timeout: 30_000
   });

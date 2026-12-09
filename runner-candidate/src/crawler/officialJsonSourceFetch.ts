@@ -6119,13 +6119,14 @@ export async function defaultHcmCloudBrowserFetch({
   try {
   const { chromium } = await import("playwright-core");
   const { FORMAL_CHROMIUM_ARGS, FORMAL_CHROMIUM_PATH } = await import("../readiness/formalBrowserPreflight");
-  const { officialPlaywrightProxyOption } = await import("./officialEgressProxy");
+  const { officialPlaywrightProxyArgs } = await import("./officialEgressProxy");
   const browserTimeoutMs = officialBrowserTimeoutMs();
   if (signal?.aborted) throw signal.reason;
-  const proxy = officialPlaywrightProxyOption(entryUrl);
+  const proxyArgs = officialPlaywrightProxyArgs(entryUrl);
   const browser = await chromium.launch({
-    ...(process.platform === "linux" ? { executablePath: FORMAL_CHROMIUM_PATH, args:[...FORMAL_CHROMIUM_ARGS] } : { channel: "chrome" }),
-    ...(proxy ? { proxy } : {}),
+    ...(process.platform === "linux"
+      ? { executablePath: FORMAL_CHROMIUM_PATH, args:[...FORMAL_CHROMIUM_ARGS, ...proxyArgs] }
+      : { channel: "chrome", ...(proxyArgs.length > 0 ? { args: proxyArgs } : {}) }),
     headless: true, chromiumSandbox: true,
     timeout: browserTimeoutMs
   });

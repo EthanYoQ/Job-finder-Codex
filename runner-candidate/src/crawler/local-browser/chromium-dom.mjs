@@ -33,13 +33,17 @@ function locator(native) {
  * Snapshots are local Chromium ARIA observations, not CUA or network evidence.
  * Does not grant source access, produce source admission, or change any HOLD.
  */
-export async function createChromiumDom({chromium, executablePath = '/usr/bin/chromium', netLogPath}) {
+export async function createChromiumDom({chromium, executablePath = '/usr/bin/chromium', netLogPath, extraArgs = []}) {
   const allowed = new Set(['COMSPEC','FONTCONFIG_PATH','HOME','LANG','LANGUAGE','LC_ALL','LOGNAME','PATH','PATHEXT',
     'SSL_CERT_DIR','SSL_CERT_FILE','SYSTEMROOT','TEMP','TMP','TMPDIR','TZ','USER','WINDIR',
     'XDG_CACHE_HOME','XDG_CONFIG_HOME','XDG_DATA_HOME','XDG_RUNTIME_DIR']);
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toUpperCase())));
+  const args = [
+    ...extraArgs,
+    ...(netLogPath?[`--log-net-log=${netLogPath}`,'--net-log-max-size-mb=10','--net-log-duration=60']: [])
+  ];
   const browser = await chromium.launch({executablePath, headless: true, chromiumSandbox: true, env,
-    ...(netLogPath?{args:[`--log-net-log=${netLogPath}`,'--net-log-max-size-mb=10','--net-log-duration=60']}: {})});
+    ...(args.length > 0 ? {args} : {})});
   let context;
   try { context = await browser.newContext(); }
   catch (error) { await browser.close(); throw error; }
@@ -48,7 +52,11 @@ export async function createChromiumDom({chromium, executablePath = '/usr/bin/ch
   let cspcAccessBlock;
   context.on('response',response=>{
     const url=new URL(response.url()),request=response.request();
-    const mainDocument = request.isNavigationRequest() && response.frame() === response.frame().page().mainFrame();
+    let mainDocument=false;
+    if(request.isNavigationRequest()){
+      try{const frame=response.frame();mainDocument=frame===frame.page().mainFrame();}
+      catch{mainDocument=true;}
+    }
     const cspcApi = url.origin==='https://ehr.e-cspc.com:8081'&&url.pathname.startsWith('/RedseaPlatform/')&&
       ['fetch','xhr'].includes(request.resourceType?.());
     if(mainDocument||cspcApi)observeHttpResponse(response.status(),response.headers()['retry-after']??null);

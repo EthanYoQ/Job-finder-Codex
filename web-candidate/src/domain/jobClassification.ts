@@ -69,7 +69,7 @@ const RULES: readonly ClassificationRule[] = [
   { category: "临床运营", subcategory: "临床研究监察", title: /^监查员(?:\(J\d+\))?$|临床(?:研究)?(?:监查|监察)|\b(?:clinical research associate|clinical monitor|cra)\b/i },
   { category: "临床运营", subcategory: "临床数据管理", title: /临床数据|\bclinical data\b/i },
   { category: "临床运营", subcategory: "临床研究执行", title: /\b(?:crc|study start up|global studies leader)\b|临床项目管理|临床项目(?:助理|副|高级)?(?:经理|主管|总监)|临床医学(?:高级|执行)?总监|\b(?:cta|ssu|clinical (?:manager|program lead))\b|临床(?:运营|试验|研究(?:项目|经理|助理|协调|负责人|主管|总监)|协调(?:专员|员)?)|\b(?:(?:country|global) study (?:lead|manager|management|delivery|coordinator)|study (?:manager|management|delivery|coordinator)|clinical (?:trial|operations|research (?:manager|management|coordinator|assistant))|china clinical lead)\b/i },
-  { category: "研发/科学", subcategory: "临床科学", title: /临床(?:科学|开发)|临床(?:研究)?医(?:生|师)|\b(?:clinical (?:scientist|science|development|research physician)|(?:principal|associate director,?\s*)physician)\b/i },
+  { category: "研发/科学", subcategory: "临床科学", title: /临床(?:科学|开发)|临床(?:研究)?医(?:生|师)|\b(?:clinical (?:scientist|science|development|research physician)|(?:principal\s+|associate director,?\s*)physician)\b/i },
   { category: "研发/科学", subcategory: "转化医学", title: /转化医学|转化科学|生物标志物|\btranslational (?:medicine|science|research|omics|lead)\b/i },
   { category: "研发/科学", subcategory: "药物发现", title: /药化|药效学|抗体发现|体内药效|体外生物学|药物发现|药物化学|药物筛选|\b(?:drug discovery|medicinal chemistry|cadd|aidd)\b/i },
   { category: "质量", subcategory: "质量保证", title: /质量运营|工艺验证|质量工程师|质量保证|质量保障|质量管理|质量体系|质量部|质量(?:副)?主任|\b(?:qa|qms|quality assurance|quality management|quality engineer|quality systems?|supplier quality|external quality|quality associate director)\b/i },
@@ -117,8 +117,8 @@ const RULES: readonly ClassificationRule[] = [
   { category: "市场", subcategory: "品牌市场", title: /新产品规划|中央市场|品牌(?:策略|战略|传播|项目)|产品经理|\bproduct manager(?=_|\b)|\brpm\b|市场(?:经理|主管|总监|专员|营销|品牌)|品牌(?:经理|总监|管理)|数字营销|\bmarketing\b|\bbrand (?:manager|director|lead)\b/i },
   { category: "职能", subcategory: "人力资源", title: /人才(?:发展|经理)|人力资源|人事|招聘|薪酬|员工关系|\b(?:hr|hrbp|human resources|talent acquisition|recruiter|people (?:and|&) culture|learning (?:and|&) development|payroll|incentive\s+comp(?:ensation)?)\b/i },
   { category: "职能", subcategory: "财务", title: /投资者关系|证券事务|投资(?:经理|助理|总监)|预算管理|财务|会计|财税|税务(?:经理|副经理|专员|主管|总监)|内控(?:经理|副经理|专员|主管|总监)|审计|核算|资金管理|\b(?:financ\w*|accounting|accountant|controller|tax|treasury|audit|internal\s+control)\b/i },
-  { category: "职能", subcategory: "法务合规", title: /律师|法务|合规|法律|专利(?:复审|事务|保护|预警|流程|管理|经理|主管|专员|总监)|知识产权|ip（生物）|\b(?:legal|compliance|counsel|patent)\b/i },
-  { category: "职能", subcategory: "行政", title: /高管助理|负责人助理|行政|秘书|总裁助理|总经理助理|\b(?:executive assistant|admin(?:istrative)?(?:\s+assistant)?|office manager|facilities)\b/i },
+  { category: "职能", subcategory: "法务合规", title: /律师|法务|合规|法律|专利(?:复审|事务|保护|预警|流程|管理|经理|主管|专员|总监)|知识产权|ip\(生物\)|\b(?:legal|compliance|counsel|patent)\b/i },
+  { category: "职能", subcategory: "行政", title: /高管助理|负责人助理|行政|秘书|总裁助理|总经理助理|\b(?:executive assistant|administrative|admin\s+assistant|office manager|facilities)\b/i },
   { category: "供应链/采购", subcategory: "采购", title: /采购|\b(?:procurement|purchasing|buyer|strategic sourcing|sourcing (?:manager|specialist|lead|director))\b/i },
   { category: "供应链/采购", subcategory: "供应链运营", title: /仓库|供应链|供应管理|供应计划|需求计划|仓储|物流|\b(?:supply chain|supply (?:planner|planning)|demand (?:planner|planning)|logistics|warehouse)\b/i },
   { category: "数据/IT", subcategory: "数据科学", title: /数据管理|数据洞察|数据产品|数据质量|主数据与系统|数据(?:科学|分析|治理|工程|智能)|统计师|\b(?:data (?:scien\w*|anal\w*|engineer\w*|governance|intelligence)|machine learning|business\s+analyst)\b/i },
@@ -128,7 +128,7 @@ const RULES: readonly ClassificationRule[] = [
   { category: "生产/工程", subcategory: "生产制造", title: /^MSAT Manager in Plant$/i, sourceIds: ["source-roche-china-social"] },
   { category: "生产/工程", subcategory: "工程技术", title: /^Assc MSAT Manager\s*[-–—]\s*Validation Expert$/i, sourceIds: ["source-roche-china-social"] },
   { category: "生产/工程", subcategory: "MSAT 技术转移", title: /^Assc MSAT Manager$/i, sourceIds: ["source-roche-china-social"] },
-  { category: "生产/工程", subcategory: "生产制造", title: /(?:灌装|分装|包装|配液)(?:操作|工|负责人)|压片操作|副?厂长|(?:上|下)游(?:工艺|纯化)|中试.*纯化|药物纯化|制剂(?:技术员|工艺|领军)|冻干主管|\b(?:packaging operator|specialist - filling)\b|生产|制造|车间|\b(?:manufacturing|production|sterile (?:master )?operator)\b/i },
+  { category: "生产/工程", subcategory: "生产制造", title: /(?:灌装|分装|包装|配液)(?:操作|工|负责人)|压片操作|副?厂长|(?:上|下)游(?:工艺(?!工程师)|纯化)|中试.*纯化|药物纯化|制剂(?:技术员|工艺|领军)|冻干主管|\b(?:packaging operator|specialist - filling)\b|生产|制造|车间|\b(?:manufacturing|production|sterile (?:master )?operator)\b/i },
   { category: "生产/工程", subcategory: "工程技术", title: /公用工程|土建工程|工艺工程|自动化(?:工程|负责人|经理)|工程项目经理|工程师|设备|维修|设施|\b(?:engineer|engineering|maintenance|technician)\b/i }
 ];
 

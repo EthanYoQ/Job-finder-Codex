@@ -124,7 +124,8 @@ async function http(request: {
 function terminalBoundaryMatches(first: Record<string, any>, end: Record<string, any>, total: number, lastCount: number): boolean {
     if (!Array.isArray(end.jobPostings)) return false;
     if (end.jobPostings.length === 0) return end.total === 0 || end.total === total;
-    return lastCount > 0 && lastCount < 20 && lastCount === total % 20 && first.total === total && end.total === total &&
+    const expectedLastCount = total % 20 || 20;
+    return total > 0 && lastCount === expectedLastCount && first.total === total && end.total === total &&
         Array.isArray(first.jobPostings) && first.jobPostings.length === Math.min(total, 20) &&
         isDeepStrictEqual(end.jobPostings, first.jobPostings);
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,writeFile,rm,chmod} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -72,5 +72,25 @@ test('legacy invocation reuses complete latest and invalid wave IDs never launch
   await f.receipt('latest.json',{slot,complete:true});
   assert.equal(f.invoke(slot).status,0);
   assert.equal(f.invoke(slot,'../bad').status,2);
+  assert.equal(existsSync(join(f.root,'launches')),false);
+});
+
+test('incomplete egress-tunnel.env fails closed before launching round',{skip:!bashAvailable},async t=>{
+  const f=await fixture(t);
+  await writeFile(join(f.root,'egress-tunnel.env'),'JOBFINDER_EGRESS_TUNNEL_HOST=""\n');
+  const result=f.invoke(slot,roundId);
+  assert.notEqual(result.status,0);
+  assert.equal(existsSync(join(f.root,'launches')),false);
+});
+
+test('unreadable egress-tunnel.env fails closed before launching round',{skip:!bashAvailable||process.platform==='win32'||process.getuid?.()===0},async t=>{
+  const f=await fixture(t);
+  const envPath=join(f.root,'egress-tunnel.env');
+  await writeFile(envPath,'JOBFINDER_EGRESS_TUNNEL_HOST=43.108.20.246\n');
+  await chmod(envPath,0o000);
+  t.after(()=>chmod(envPath,0o600).catch(()=>{}));
+  const result=f.invoke(slot,roundId);
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/unreadable/);
   assert.equal(existsSync(join(f.root,'launches')),false);
 });

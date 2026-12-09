@@ -332,6 +332,35 @@ test('Pfizer transition from prior A-grade to B-grade Delta preserves prior visi
   const projectedGrace = projected.jobs.find(job => job.id === 'grace');
   assert.equal(projectedGrace.inGrace, true);
   assert.equal(projectedGrace.lastConfirmedObservedAt, priorAt);
+
+  const mismatchedSanofiSchemaRow = {
+    ...deltaRow,
+    id: 'pfizer-wrong-compact-schema',
+    sourceConfigHash: route.sourceConfigSha256,
+    completenessCertificate: {
+      ...deltaRow.completenessCertificate,
+      legacyCertificate: {
+        ...deltaRow.completenessCertificate.legacyCertificate,
+        schemaVersion: 'sanofi-cn-dual-chain-attestation-v1'
+      }
+    }
+  };
+  const rejected = selectPortableSourceSnapshots([plan], [mismatchedSanofiSchemaRow], { currentTime: new Date(currentAt) })[0];
+  assert.equal(rejected.state, 'HOLD');
+  assert.ok(rejected.reasons.includes('RECEIPT_INTEGRITY_HOLD'), JSON.stringify(rejected.reasons));
+
+  const unwrappedWrongSchemaRow = {
+    ...priorRow,
+    id: 'pfizer-unwrapped-wrong-schema',
+    sourceConfigHash: route.sourceConfigSha256,
+    completenessCertificate: {
+      ...priorRow.completenessCertificate,
+      schemaVersion: 'sanofi-cn-dual-chain-attestation-v1'
+    }
+  };
+  const unclaimed = selectPortableSourceSnapshots([plan], [unwrappedWrongSchemaRow], { currentTime: new Date(currentAt) })[0];
+  assert.equal(unclaimed.state, 'HOLD');
+  assert.ok(unclaimed.reasons.includes('CURRENT_CONFIG_HAS_NO_ACCEPTED_RECEIPT'), JSON.stringify(unclaimed.reasons));
 });
 
 test('Organon PRIOR_COMMITTED_CONFIG_HASHES keeps prior config snapshot readable after switching to ORGANON_PHENOM_ONLY_V1', () => {

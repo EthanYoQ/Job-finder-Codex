@@ -124,9 +124,10 @@ test('Pfizer complete traversal isolates malformed jobs, short real descriptions
   const good=['good','extra-bullet','independent-detail','independent-unbound'].includes(mode)?3:mode==='two-unbound'||mode==='detail-429'?1:2;assert.equal(result.jobs.length,good,mode);
   assert.equal(replayPfizerWorkdayTraversal(plan,result.fetchEvidence,result.jobs),true,mode);
   if(mode==='detail-429')assert.equal(calls.some(c=>c.url.endsWith('_1234569')),false);
-  if(!['detail-429','foreign'].includes(mode)){
+  if(mode!=='detail-429'){
    const nativeEntry='https://pfizer.wd1.myworkdayjobs.com/en-US/PfizerCareers',listPage={url:nativeEntry+`?Location_Country=${PFIZER_CHINA}`,title:'Search for Jobs',countryFilter:'China clear filter',filterCount:1,searchText:'',pageLabel:'Page 1 of 1',range:'1 - 3 of 3 jobs',totalText:'3 JOBS FOUND',nextControlPresent:false,capturedAt:at};
    const rawRows=['1234567','1234568','1234569'].map((id,recordIndex)=>({sourceJobId:pfizerSourceJobId(path(id)),rawEvidenceId:irreversibleOfficialJsonEvidenceId(id),recordIndex,scopeMarker:'China',scopeDecision:'INCLUDED_MAINLAND',rawPayload:{officialId:id,externalPath:path(id),title:`Official role ${id}`,renderedTitle:`Official role ${id}`,renderedId:id,renderedLocations:['China - Shanghai'],applyEnabled:true,detailUrl:nativeEntry+path(id)+`?Location_Country=${PFIZER_CHINA}`,capturedAt:at,jsonLd:JSON.stringify({'@type':'JobPosting',identifier:{value:id},title:`Official role ${id}`,jobLocation:{address:{addressCountry:'China',addressLocality:'CHN - Shanghai'}}}),...(recordIndex===0?{listPage}:{})}}));
+   if(mode==='foreign'){const id='1234568';rawRows[1]={sourceJobId:pfizerSourceJobId(path(id)),rawEvidenceId:irreversibleOfficialJsonEvidenceId(id),recordIndex:1,scopeMarker:'India',scopeDecision:'EXCLUDED_AUDITED',rawPayload:{officialId:id,externalPath:path(id),title:`Official role ${id}`,renderedTitle:`Official role ${id}`,renderedId:id,renderedLocations:['India - Mumbai'],applyEnabled:true,detailUrl:nativeEntry+path(id)+`?Location_Country=${PFIZER_CHINA}`,capturedAt:at,jsonLd:JSON.stringify({'@type':'JobPosting',identifier:{value:id},title:`Official role ${id}`,jobLocation:{address:{addressCountry:'India',addressLocality:'IND - Mumbai'}}})}};}
    if(['independent-detail','main-excluded-independent-detail'].includes(mode)){const id='1234568';rawRows[1]={sourceJobId:pfizerQuarantinedEvidenceKey(id),rawEvidenceId:irreversibleOfficialJsonEvidenceId(id),recordIndex:1,scopeMarker:'UNKNOWN',scopeDecision:'EXCLUDED_AUDITED',rawPayload:{officialId:id,title:`List ${id}`,detailUrl:nativeEntry+path(id)+`?Location_Country=${PFIZER_CHINA}`,quarantineCode:'PFIZER_DETAIL_UNVERIFIED',noOmissionVerified:false,capturedAt:at,detailFailure:{code:'NATIVE_DETAIL_UNVERIFIED',httpStatus:503}}};}
    if(['independent-unbound','independent-combined-unbound'].includes(mode)){
     listPage.physicalRows=['1234567','1234568','1234569'].map(id=>({html:id==='1234568'?'<li>Unidentified original job</li>':`<li>${id}</li>`,cards:id==='1234568'?[]:[{href:nativeEntry+path(id)+`?Location_Country=${PFIZER_CHINA}`,title:`Official role ${id}`}]}));listPage.cards=listPage.physicalRows.flatMap(r=>r.cards);
@@ -170,4 +171,22 @@ test('Pfizer second-page unbound rows and converted foreign exclusions replay wi
   const decision=issueBGradeTraversalCertificate({binding,plan,transportSuccess:true,adapterSuccess:true,evidence:result.fetchEvidence,paginationEvaluation:result.paginationEvaluation,reconciliation:result.reconciliation,jobs:result.jobs,independentValidation:validation,validationExecution:'CURRENT_RUN',trigger:'INITIAL_QUALIFICATION',now:new Date(clock)});assert.equal(decision.status,'CERTIFIED',JSON.stringify(decision));
   assert.equal(verifyBGradeTraversalCertificateReceipt({certificate:JSON.parse(JSON.stringify(decision.certificate)),certificateSha256:decision.certificateSha256,expected:{...binding,sourceId:plan.source.id,canonicalRawEvidenceIdSetSha256:canonicalStringSetSha256(result.fetchEvidence.pages.flatMap(p=>p.rawJobIds))},now:new Date(clock)}).status,'PASS');
  }
+});
+
+test('Pfizer accepts exact multiple-of-20 totals when beyond-end offset resets to page 0',async()=>{
+ const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-pfizer-china-social').plan;
+ const ids=Array.from({length:20},(_,i)=>String(1234601+i));
+ const transport=async request=>{
+  if(request.method==='POST'){
+   const offset=JSON.parse(request.body).offset;
+   return {status:200,finalUrl:request.url,contentType:'application/json',capturedAt:at,
+    body:JSON.stringify({total:offset===0?20:20,jobPostings:ids.map(row)})};
+  }
+  const id=request.url.match(/_(\d{7})$/u)[1];
+  return {status:200,finalUrl:request.url,contentType:'application/json',capturedAt:at,body:detail(id)};
+ };
+ const result=await runSourceCrawl(plan,{fetch:()=>fetchPfizerWorkdayTraversal(plan,{http:transport,detailHttp:transport,now:()=>new Date(at)}),isBaseline:false});
+ assert.equal(result.truth.completenessVerified,true,JSON.stringify(result.observation));
+ assert.equal(result.jobs.length,20);
+ assert.equal(replayPfizerWorkdayTraversal(plan,result.fetchEvidence,result.jobs),true);
 });

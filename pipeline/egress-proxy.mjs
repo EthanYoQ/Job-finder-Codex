@@ -36,6 +36,26 @@ const HOP_BY_HOP_HEADERS = new Set([
   "upgrade"
 ]);
 
+function filterHopByHopHeaders(rawHeaders) {
+  const nominated = new Set();
+  const connection = rawHeaders?.connection;
+  const connectionValues = Array.isArray(connection) ? connection : connection ? [connection] : [];
+  for (const entry of connectionValues) {
+    for (const token of String(entry).split(",")) {
+      const name = token.trim().toLowerCase();
+      if (name) nominated.add(name);
+    }
+  }
+  const headers = {};
+  for (const [key, value] of Object.entries(rawHeaders ?? {})) {
+    if (value === undefined) continue;
+    const lower = key.toLowerCase();
+    if (HOP_BY_HOP_HEADERS.has(lower) || nominated.has(lower)) continue;
+    headers[key] = value;
+  }
+  return headers;
+}
+
 export function parseAllowlistHosts(raw = process.env.JOBFINDER_EGRESS_ALLOW_HOSTS) {
   const extra = (raw ?? "")
     .split(",")
@@ -90,16 +110,29 @@ function parseConnectAuthority(authority) {
 }
 
 function denySocket(socket, status = 403, message = "Forbidden") {
-  if (!socket.destroyed && socket.writable) {
-    socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  if (socket.destroyed) return;
+  if (!socket.writable) {
+    socket.destroy();
+    return;
   }
+  const timer = setTimeout(() => {
+    if (!socket.destroyed) socket.destroy();
+  }, 1_000);
+  timer.unref?.();
+  socket.once("finish", () => {
+    clearTimeout(timer);
+    if (!socket.destroyed) socket.destroy();
+  });
+  socket.end(`HTTP/1.1 ${status} ${message}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
 export function createEgressProxyServer({
   allowHosts = parseAllowlistHosts(),
   allowedPorts = DEFAULT_EGRESS_ALLOWED_PORTS,
   connectTimeoutMs = 15_000,
-  idleTimeoutMs = 120_000
+  idleTimeoutMs = 120_000,
+  connectUpstream = ({ host, port }) => connect({ host, port }),
+  upstreamHttpRequest = httpRequest
 } = {}) {
   const server = createServer((req, res) => {
     let target;
@@ -124,14 +157,9 @@ export function createEgressProxyServer({
       res.end();
       return;
     }
-    const headers = {};
-    for (const [key, value] of Object.entries(req.headers)) {
-      if (value !== undefined && !HOP_BY_HOP_HEADERS.has(key.toLowerCase())) {
-        headers[key] = value;
-      }
-    }
+    const headers = filterHopByHopHeaders(req.headers);
     headers.host = target.port ? `${target.hostname}:${port}` : target.hostname;
-    const upstream = httpRequest({
+    const upstream = upstreamHttpRequest({
       hostname: target.hostname,
       port,
       method: req.method,
@@ -139,7 +167,13 @@ export function createEgressProxyServer({
       headers,
       timeout: idleTimeoutMs
     }, upstreamRes => {
-      res.writeHead(upstreamRes.statusCode ?? 502, upstreamRes.headers);
+      upstreamRes.on("error", () => {
+        if (!res.destroyed) res.destroy();
+      });
+      upstreamRes.on("close", () => {
+        if (!upstreamRes.complete && !res.destroyed) res.destroy();
+      });
+      res.writeHead(upstreamRes.statusCode ?? 502, filterHopByHopHeaders(upstreamRes.headers));
       upstreamRes.pipe(res);
     });
     upstream.on("timeout", () => upstream.destroy(new Error("Upstream request timeout")));
@@ -166,7 +200,7 @@ export function createEgressProxyServer({
     }
 
     let settled = false;
-    const upstream = connect({ host: parsed.host, port: parsed.port });
+    const upstream = connectUpstream({ host: parsed.host, port: parsed.port });
     upstream.setNoDelay(true);
     clientSocket.setNoDelay(true);
 
@@ -178,9 +212,11 @@ export function createEgressProxyServer({
     upstream.setTimeout(connectTimeoutMs, () => {
       if (!settled) {
         settled = true;
+        if (!upstream.destroyed) upstream.destroy();
         denySocket(clientSocket, 504, "Gateway Timeout");
+      } else {
+        cleanup();
       }
-      cleanup();
     });
 
     upstream.once("connect", () => {
@@ -201,9 +237,11 @@ export function createEgressProxyServer({
     upstream.on("error", () => {
       if (!settled) {
         settled = true;
+        if (!upstream.destroyed) upstream.destroy();
         denySocket(clientSocket, 502, "Bad Gateway");
+      } else {
+        cleanup();
       }
-      cleanup();
     });
     clientSocket.on("error", cleanup);
     clientSocket.on("close", () => { if (!upstream.destroyed) upstream.destroy(); });

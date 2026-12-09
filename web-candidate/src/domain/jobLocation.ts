@@ -14,6 +14,7 @@ interface JobLocation {
   city: string;
   cities: readonly string[];
   locationRaw?: string;
+  officialTitle?: string;
 }
 
 interface PublishedJobLocation extends JobLocation {
@@ -147,7 +148,10 @@ export function publicSearchCities(job: JobLocation): string[] {
   const cities = locations.flatMap(location => {
     const direct = cityLabel(location);
     if (direct) return [direct];
-    if (location === "吉林" && explicitPublishedCity(job.locationRaw ?? "") === "吉林") return [location];
+    if (location === "吉林" && (
+      explicitPublishedCity(job.locationRaw ?? "") === "吉林" ||
+      /^China,\s*Jinlin$/iu.test(job.locationRaw?.trim() ?? "") && titleWorkCities(job.officialTitle ?? "", "吉林").includes("吉林")
+    )) return [location];
     const parts = job.locationRaw?.split("·").map(part => part.trim()) ?? [];
     if (!parts.includes(location) || !/区$|县$/u.test(location)) return [];
     return parts.filter(part => /市$/u.test(part)).flatMap(part => cityLabel(part) ?? []);
@@ -328,7 +332,7 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
   const province = explicitPublishedProvince(raw);
   if (sourceId === "source-astrazeneca-social" || sourceId === "source-amgen-china-social") {
     const titleCities = titleWorkCities(officialTitle, province);
-    if (titleCities.length) {
+    if (titleCities.length && (!province || titleCities.every(city => city === NATIONWIDE || publishedCityProvince(city) === province))) {
       const verifiedCities = publicSearchCities(job);
       if (verifiedCities.length > 1 && titleCities.every(city => verifiedCities.includes(city))) return [];
       return titleCities;
@@ -387,8 +391,7 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
   if (sourceId === "source-csl-china-social" && /^(?:China - Field Sales|China - Unit 4005-06, Onelink Center)$/u.test(raw) && titleCities.length) {
     return titleCities;
   }
-  if (sourceId === "source-abbvie-china-social" &&
-      !/^(?:deyang,\s*sichuan|puyang,\s*henan|guangyuan,\s*sichuan|shangqiu,\s*henan|tongliao,\s*inner\s*mongolia|baoding,\s*hebei)$/iu.test(raw)) return [];
+  if (sourceId === "source-abbvie-china-social" && !/^(?:deyang,\s*sichuan|puyang,\s*henan)$/iu.test(raw)) return [];
   if (sourceId === "source-viatris-social" && raw === "大连-沙河口区" && titleCities.includes("大连")) return ["大连"];
   if (sourceId === "source-roche-china-social") {
     // The owner confirmed the Fujian label is Fuzhou despite the official typo.

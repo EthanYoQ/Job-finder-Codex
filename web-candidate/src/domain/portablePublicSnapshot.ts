@@ -1,7 +1,7 @@
 import { isJobProjectionDeltaReceipt, hashJobPersistedProjection, jobProjectionMemberSchema, type JobProjectionDeltaReceipt, type JobProjectionMember } from "./jobProjectionDeltaReceipt";
 import { isSanofiPublicTransitionPlan, isSanofiHistoricalPublicCandidate, assertSanofiHistoricalPublicRow } from "./sanofiPublicTransition";
 import { getPortableCoverageScope } from "../release/portableCoveragePolicy";
-import { B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION, BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION, isCurrentBGradeCertificateSchema, requiresBGradeTraversalCertificate } from "../crawler/traversalCertificate";
+import { B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION, BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION, SANOFI_COMPACT_CERTIFICATE_SCHEMA_VERSION, isCurrentBGradeCertificateSchema, requiresBGradeTraversalCertificate } from "../crawler/traversalCertificate";
 import { candidateCompanies } from "../data/companyRegistry";
 import { buildStagedSourceCrawlPlans } from "../crawler/sourcePlan";
 import { supportsStrictOfficialTotalCertificate } from "../crawler/runSourceCrawl";
@@ -173,6 +173,12 @@ export function portableCommittedConfigHashes(plan: SourceCrawlPlan): readonly s
 export function supportsPublicBGrade(plan: SourceCrawlPlan): boolean {
   return B_GRADE_PUBLIC_CONFIGS[plan.source.id] === sourcePlanConfigSha256(plan);
 }
+function supportsBGradeCertificateSchema(schemaVersion: unknown, sourceId: string): boolean {
+  if (schemaVersion === B_GRADE_TRAVERSAL_CERTIFICATE_SCHEMA_VERSION) return true;
+  if (schemaVersion === BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION) return sourceId === "source-bayer-healthcare-social";
+  if (schemaVersion === SANOFI_COMPACT_CERTIFICATE_SCHEMA_VERSION) return sourceId === "source-sanofi-china-social";
+  return false;
+}
 function isPriorPfizerAGradeCommit(row: PortableSourceResultRow, plan: SourceCrawlPlan, schemaVersion: unknown): boolean {
   return plan.source.id === "source-pfizer-china-social" &&
     supportsPublicBGrade(plan) &&
@@ -213,7 +219,7 @@ function claimedReceipt(row: PortableSourceResultRow, plan: SourceCrawlPlan): bo
   }
   return isJobProjectionDeltaReceipt(receipt) || receipt?.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA || receipt?.policyId === SOURCE_QUALITY_POLICY_ID ||
     receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION && (supportsPublicAGrade(plan) || isPriorPfizerAGradeCommit(row, plan, receipt?.schemaVersion)) ||
-    isCurrentBGradeCertificateSchema(receipt?.schemaVersion) && supportsPublicBGrade(plan);
+    supportsBGradeCertificateSchema(receipt?.schemaVersion, plan.source.id) && supportsPublicBGrade(plan);
 }
 function readCommittedSource(row: PortableSourceResultRow, plan: SourceCrawlPlan, now: Date): AcceptedPortableSource {
   const certificate = compactCommittedCertificate(row.completenessCertificate) as PublicReceipt & CommittedDelta & {legacyCertificate?: PublicReceipt};
@@ -223,9 +229,9 @@ function readCommittedSource(row: PortableSourceResultRow, plan: SourceCrawlPlan
   if (historicalSanofi) assertSanofiHistoricalPublicRow(row, plan);
   const supported = receipt?.schemaVersion === SOURCE_QUALITY_RECEIPT_SCHEMA ? receipt.policyId === getSourceQualityPolicy(plan) :
     receipt?.schemaVersion === A_GRADE_COMPLETENESS_CERTIFICATE_SCHEMA_VERSION ? historicalSanofi || supportsPublicAGrade(plan) || isPriorPfizerAGradeCommit(row, plan, receipt?.schemaVersion) :
-    isCurrentBGradeCertificateSchema(receipt?.schemaVersion) && supportsPublicBGrade(plan);
+    supportsBGradeCertificateSchema(receipt?.schemaVersion, plan.source.id) && supportsPublicBGrade(plan);
   // Keep the read boundary and current publication rules; COMMITTED owns evidence admission.
-  if (!supported || receipt.schemaVersion === BAYER_COMPACT_CERTIFICATE_SCHEMA_VERSION && plan.source.id !== "source-bayer-healthcare-social" || row.sourceId !== plan.source.id || (!historicalSanofi && !portableCommittedConfigHashes(plan).includes(row.sourceConfigHash)) ||
+  if (!supported || row.sourceId !== plan.source.id || (!historicalSanofi && !portableCommittedConfigHashes(plan).includes(row.sourceConfigHash)) ||
       row.batch.id !== row.batchId || row.batch.releaseCandidateId !== row.releaseCandidateId || row.batch.kind !== "SCHEDULED" ||
       row.transportState !== "SUCCEEDED" || row.adapterState !== "SUCCEEDED" || row.completenessState !== "VERIFIED" || row.atomicCommitState !== "COMMITTED" ||
       row.failureCode || row.failureReason || row.blockerCode || row.blockerReason ||
