@@ -2,6 +2,7 @@ import { createChromiumDom } from './chromium-dom.mjs';
 import { createCspcDomRuntime } from './cspc-browser-runtime.mjs';
 import { createJnjDomRuntime } from './jnj-browser-runtime.mjs';
 import { createAbortableClose } from '../officialHttpRuntimeLimits.ts';
+import { officialPlaywrightProxyArgs } from '../officialEgressProxy.ts';
 import {join} from 'node:path';
 import {savePrivateDomFailure} from './private-dom-failure.mjs';
 
@@ -60,7 +61,7 @@ export async function captureOfficialDom(sourceId, cua, runStartedAt = new Date(
     } finally { await runtime.close(); }
   }
   if (sourceId === 'source-boehringer-ingelheim-china-social') {
-    const entry = 'https://campus.51job.com/BI/recruitSociety.html';
+    const entry = OFFICIAL_DOM_PROXY_ENTRY_URLS['source-boehringer-ingelheim-china-social'];
     const tab = await cua.createBrowserTab('cdp', entry);
     try {
       const links = tab.playwright.locator('a[href*="recruit_article_detail3.html?jobId="]');
@@ -81,12 +82,24 @@ export async function captureOfficialDom(sourceId, cua, runStartedAt = new Date(
   throw Error('OFFICIAL_DOM_SOURCE_UNSUPPORTED');
 }
 
+const OFFICIAL_DOM_PROXY_ENTRY_URLS = Object.freeze({
+  'source-cspc-social': 'https://ehr.e-cspc.com:8081/RedseaPlatform/zhaopin/zpChannelQrCode/0beb3022-3214-4333-a2e7-20786c4916d5/officeWebsite.mob',
+  'source-boehringer-ingelheim-china-social': 'https://campus.51job.com/BI/recruitSociety.html'
+});
+
+/** Selectively route local DOM source browsers through the loopback egress proxy PAC when configured. */
+export function officialDomProxyArgs(sourceId, env = process.env) {
+  const entryUrl = OFFICIAL_DOM_PROXY_ENTRY_URLS[sourceId];
+  return entryUrl ? officialPlaywrightProxyArgs(entryUrl, env) : [];
+}
+
 export async function captureLocalOfficialDom(sourceId, runStartedAt, signal) {
   signal?.throwIfAborted();
   const { chromium } = await import('playwright-core');
   signal?.throwIfAborted();
+  const extraArgs = officialDomProxyArgs(sourceId);
   const cua = await createChromiumDom({ chromium, netLogPath:sourceId==='source-johnson-innovative-medicine-social'?process.env.JOBFINDER_JNJ_NETLOG_FILE:undefined, executablePath: process.platform === 'win32'
-    ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium' });
+    ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium', extraArgs });
   const cleanup = createAbortableClose(signal, () => cua.close());
   try { signal?.throwIfAborted(); return await captureOfficialDom(sourceId, cua, runStartedAt); }
   finally { cleanup.dispose(); await cleanup.close(); }
