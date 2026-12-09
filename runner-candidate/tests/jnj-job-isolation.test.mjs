@@ -46,6 +46,7 @@ function buildJnjWorkdayFixture(plan,mode) {
   if(!req.url.startsWith(expectedPrefix))throw Error(`Unexpected detail url: ${req.url}`);
   const externalPath=req.url.slice(expectedPrefix.length);
   if(mode==='detail-503')return {status:503,finalUrl:req.url,contentType:'text/html',capturedAt:at,body:'Unavailable'};
+  if(mode==='detail-403')return {status:403,finalUrl:req.url,contentType:'text/html',capturedAt:at,body:'Forbidden'};
   if(mode==='detail-429')return {status:429,finalUrl:req.url,contentType:'text/html',capturedAt:at,body:'Rate limited',retryAfter:{value:'60',delayMs:60000}};
   return {status:200,finalUrl:req.url,contentType:'application/json',capturedAt:at,
    body:JSON.stringify({jobPostingInfo:{title:'JNJ Multi-Site Specialist 3',jobPostingSiteId:plan.workday.site,jobPostingId:externalPath.split('/').at(-1),jobReqId:'R-000003',externalUrl:`${origin}${sitePath}${externalPath}`,posted:true,canApply:true,location:mainlandLoc,additionalLocations:[foreignLoc]}})};
@@ -55,10 +56,10 @@ function buildJnjWorkdayFixture(plan,mode) {
 
 test('JNJ Workday: bad list fields or single opaque 503 preserve old jobs while 429 and list corruption fail source-wide',async()=>{
  const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-johnson-innovative-medicine-social').plan;
- for(const mode of ['good','missing-title','non-object','detail-503','detail-429','duplicate','missing-page']){
+ for(const mode of ['good','missing-title','non-object','detail-503','detail-403','detail-429','duplicate','missing-page']){
   const fetch=buildJnjWorkdayFixture(plan,mode);
   const result=await runSourceCrawl(plan,{fetch,isBaseline:false});
-  if(['detail-429','duplicate','missing-page'].includes(mode)){
+  if(['detail-403','detail-429','duplicate','missing-page'].includes(mode)){
    assert.equal(result.truth.completenessVerified,false,mode);
    if(mode==='detail-429')assert.equal(result.transportFailure?.code,'OFFICIAL_HTTP_429');
    continue;

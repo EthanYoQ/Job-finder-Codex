@@ -1047,12 +1047,13 @@ export function createWorkdaySourceFetch(deps: WorkdaySourceFetchDeps = {}): Sou
                 }).map((job) => ({ ...job, locationRaw: detail.locationRaw, cities: detail.cities }));
               } catch (error) {
                 if (isWorkdayCooldownError(error)) throw error;
-                const accessFailure = detailResponse?.status === 403 || detailResponse?.status === 429
+                const isAccessBlocked = detailResponse?.status === 403 || detailResponse?.status === 429;
+                const accessFailure = isAccessBlocked
                   ? retryableHttpTransportFailure(detailResponse.status, detailResponse.retryAfter)
                   : undefined;
                 if (
                   hasWorkdayJobQuarantine(plan) &&
-                  !accessFailure &&
+                  !isAccessBlocked &&
                   !currentOfficialSourceAttemptSignal()?.aborted
                 ) {
                   validationDiscardCount += 1;
