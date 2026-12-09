@@ -6,7 +6,7 @@ import type {SourceCrawlPlan} from './sourcePlan';
 
 const hash=(value:string)=>sha256Bytes(Buffer.from(value,'utf8')).sha256;
 export function hasWorkdayJobQuarantine(plan:SourceCrawlPlan):boolean{
- return plan.adapterId==='official-json'&&!!plan.workday&&['source-biogen-china-social','source-csl-china-social'].includes(plan.source.id);
+ return plan.adapterId==='official-json'&&!!plan.workday&&['source-biogen-china-social','source-csl-china-social','source-johnson-innovative-medicine-social'].includes(plan.source.id);
 }
 function rowPath(plan:SourceCrawlPlan,raw:unknown):string|undefined{
  const path=raw&&typeof raw==='object'&&'externalPath'in raw&&typeof raw.externalPath==='string'?raw.externalPath:undefined;

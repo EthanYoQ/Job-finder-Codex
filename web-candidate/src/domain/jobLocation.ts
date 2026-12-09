@@ -14,6 +14,7 @@ interface JobLocation {
   city: string;
   cities: readonly string[];
   locationRaw?: string;
+  officialTitle?: string;
 }
 
 interface PublishedJobLocation extends JobLocation {
@@ -31,7 +32,7 @@ const MUNICIPALITIES = new Set(["北京", "上海", "天津", "重庆"]);
 // Exact city and province pairs already present in accepted official location fields.
 // A province alone, an arbitrary substring or an unrecognized compound is not a city.
 const ENGLISH_CITIES: ReadonlyArray<readonly [string, string, string]> = [
-  ["Anyang", "安阳", "Henan Province"], ["Beijing", "北京", "Beijing"],
+  ["Anyang", "安阳", "Henan Province"], ["Beijing", "北京", "Beijing"], ["Bozhou", "亳州", "Anhui Province"],
   ["Changchun", "长春", "Jilin Province"], ["Changsha", "长沙", "Hunan Province"],
   ["Changshu", "常熟", "Jiangsu Province"], ["Chengdu", "成都", "Sichuan Province"],
   ["Chongqing", "重庆", "Chongqing Province"], ["Eerduosi", "鄂尔多斯", "Neimenggu Province"],
@@ -44,14 +45,14 @@ const ENGLISH_CITIES: ReadonlyArray<readonly [string, string, string]> = [
   ["Kunming", "昆明", "Yunnan Province"], ["Liaocheng", "聊城", "Shandong Province"],
   ["Linyi", "临沂", "Shandong Province"], ["Maoming", "茂名", "Guangdong Province"],
   ["Nanchang", "南昌", "Jiangxi Province"], ["Nanjing", "南京", "Jiangsu Province"],
-  ["Nanning", "南宁", "Guangxi Province"], ["Puyang", "濮阳", "Henan Province"], ["Qingdao", "青岛", "Shandong Province"], ["Ningbo", "宁波", "Zhejiang Province"],
+  ["Nanning", "南宁", "Guangxi Province"], ["Pingliang", "平凉", "Gansu Province"], ["Puyang", "濮阳", "Henan Province"], ["Qingdao", "青岛", "Shandong Province"], ["Qingyang", "庆阳", "Gansu Province"], ["Ningbo", "宁波", "Zhejiang Province"],
   ["Shanghai", "上海", "Shanghai"], ["Shenyang", "沈阳", "Liaoning Province"],
   ["Shenzhen", "深圳", "Guangdong Province"], ["Shijiazhuang", "石家庄", "Hebei Province"],
   ["Suzhou", "苏州", "Jiangsu Province"], ["Taiyuan", "太原", "Shanxi Province"],
   ["Tianjin", "天津", "Tianjin"], ["Urumqi", "乌鲁木齐", "Xinjiang Province"],
   ["Weifang", "潍坊", "Shandong Province"], ["Wuhan", "武汉", "Hubei Province"],
   ["Wuhu", "芜湖", "Anhui Province"], ["Xi an", "西安", "Shaanxi Province"],
-  ["Xiamen", "厦门", "Fujian Province"], ["Xuzhou", "徐州", "Jiangsu Province"],
+  ["Xiamen", "厦门", "Fujian Province"], ["Xingyi", "兴义", "Guizhou Province"], ["Xuzhou", "徐州", "Jiangsu Province"],
   ["Yangzhou", "扬州", "Jiangsu Province"], ["Yichang", "宜昌", "Hubei Province"],
   ["Yiyang", "益阳", "Hunan Province"], ["Zaozhuang", "枣庄", "Shandong Province"],
   ["Zhengzhou", "郑州", "Henan Province"], ["Zhuhai", "珠海", "Guangdong Province"]
@@ -99,7 +100,9 @@ const PUBLISHED_CITY_ALIASES = new Map(Object.entries({
   fuxin: "阜新", siping: "四平", shaoyang: "邵阳", zhuzhou: "株洲", liuyang: "浏阳",
   yueyang: "岳阳", ezhou: "鄂州", kaili: "凯里", qiqihar: "齐齐哈尔", daqing: "大庆",
   tonghua: "通化", dandong: "丹东", huludao: "葫芦岛", xingtai: "邢台", qinhuangdao: "秦皇岛",
-  huaihua: "怀化", xiangfan: "襄阳", qionghai: "琼海", hohhot: "呼和浩特", jinzhou: "锦州"
+  huaihua: "怀化", xiangfan: "襄阳", qionghai: "琼海", hohhot: "呼和浩特", jinzhou: "锦州",
+  guangyuan: "广元", tongliao: "通辽", luohe: "漯河", xilinhaote: "锡林浩特", shaoguan: "韶关",
+  songyuan: "松原", bijie: "毕节", liupanshui: "六盘水", zunyi: "遵义", liaoyuan: "辽源"
 }));
 for (const [label, city] of Object.entries(PFIZER_OFFICIAL_LOCALITIES)) {
   const name = /^China - [^-]+ - (.+)$/u.exec(label)?.[1];
@@ -145,7 +148,10 @@ export function publicSearchCities(job: JobLocation): string[] {
   const cities = locations.flatMap(location => {
     const direct = cityLabel(location);
     if (direct) return [direct];
-    if (location === "吉林" && explicitPublishedCity(job.locationRaw ?? "") === "吉林") return [location];
+    if (location === "吉林" && (
+      explicitPublishedCity(job.locationRaw ?? "") === "吉林" ||
+      /^China,\s*Jinlin$/iu.test(job.locationRaw?.trim() ?? "") && titleWorkCities(job.officialTitle ?? "", "吉林").includes("吉林")
+    )) return [location];
     const parts = job.locationRaw?.split("·").map(part => part.trim()) ?? [];
     if (!parts.includes(location) || !/区$|县$/u.test(location)) return [];
     return parts.filter(part => /市$/u.test(part)).flatMap(part => cityLabel(part) ?? []);
@@ -191,7 +197,7 @@ const VERIFIED_DETAIL_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
 };
 const CHINA = /^(?:中国大陆|中国|中华人民共和国|China|CN|CHN)$/iu;
 const NOVO_TITLE_CORROBORATED_CITIES = new Map([
-  ["longnan", "陇南"], ["xianning", "咸宁"], ["qiqihaer", "齐齐哈尔"]
+  ["longnan", "陇南"], ["xianning", "咸宁"], ["qiqihaer", "齐齐哈尔"], ["jinlin", "吉林"]
 ]);
 
 const PREFECTURE_LABELS = new Map([
@@ -203,7 +209,8 @@ const PREFECTURE_LABELS = new Map([
 const COUNTY_CITY_PROVINCES: Readonly<Record<string, string>> = {
   浏阳: "湖南", 凯里: "贵州", 琼海: "海南",
   永城: "河南", 海盐: "浙江", 伊宁: "新疆", 启东: "江苏", 宜兴: "江苏", 阆中: "四川",
-  天长: "安徽", 界首: "安徽", 台山: "广东", 延吉: "吉林", 张家港: "江苏", 昆山: "江苏"
+  天长: "安徽", 界首: "安徽", 台山: "广东", 延吉: "吉林", 张家港: "江苏", 昆山: "江苏",
+  锡林浩特: "内蒙古"
 };
 
 function publishedCityProvince(city: string): string | null {
@@ -325,7 +332,7 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
   const province = explicitPublishedProvince(raw);
   if (sourceId === "source-astrazeneca-social" || sourceId === "source-amgen-china-social") {
     const titleCities = titleWorkCities(officialTitle, province);
-    if (titleCities.length) {
+    if (titleCities.length && (!province || titleCities.every(city => city === NATIONWIDE || publishedCityProvince(city) === province))) {
       const verifiedCities = publicSearchCities(job);
       if (verifiedCities.length > 1 && titleCities.every(city => verifiedCities.includes(city))) return [];
       return titleCities;
@@ -375,7 +382,15 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
       ? rawPublishedCities(raw, /\s*\|\s*/u)
       : [];
   }
-  if (sourceId === "source-astrazeneca-social") return [];
+  if (sourceId === "source-astrazeneca-social") {
+    const match = /^([^\s]+)\s+([^\s]+市)$/u.exec(raw);
+    const azProvince = match ? provinceLabel(match[1]!) : null;
+    const azCity = match && azProvince && !MUNICIPALITIES.has(azProvince) ? knownPublishedCity(match[2]!, azProvince) : undefined;
+    return azCity && publishedCityProvince(azCity) === azProvince ? [azCity] : [];
+  }
+  if (sourceId === "source-csl-china-social" && /^(?:China - Field Sales|China - Unit 4005-06, Onelink Center)$/u.test(raw) && titleCities.length) {
+    return titleCities;
+  }
   if (sourceId === "source-abbvie-china-social" && !/^(?:deyang,\s*sichuan|puyang,\s*henan)$/iu.test(raw)) return [];
   if (sourceId === "source-viatris-social" && raw === "大连-沙河口区" && titleCities.includes("大连")) return ["大连"];
   if (sourceId === "source-roche-china-social") {

@@ -55,8 +55,8 @@ test('optional display labels and domestic disagreement do not invalidate China 
  assert.equal(validateAbbvieChinaRowScope(foreign),false);
  assert.equal(validateAbbvieChinaRowScope(row('Shanghai, Shanghai','China').replace('class="attrax-vacancy-tile"','class="attrax-vacancy-tile" data-location="Singapore"')),false);
 });
-test('official mainland province admits new city labels without inventing a city',()=>{
- for(const [location,option,city] of [['Puyang, Henan','China','濮阳'],['Deyang, Sichuan','Sichuan','德阳'],['Tongren, Guizhou','China',CITY_PENDING],['Sanya, Hainan','China',CITY_PENDING]]){
+test('official mainland province admits new city labels without inventing a city and keeps conflicts pending',()=>{
+ for(const [location,option,city] of [['Puyang, Henan','China','濮阳'],['Deyang, Sichuan','Sichuan','德阳'],['Guangyuan, Sichuan','China','广元'],['Guangyuan, Sichuan','Beijing',CITY_PENDING],['Tongren, Guizhou','China',CITY_PENDING],['Sanya, Hainan','China',CITY_PENDING]]){
   const html=row(location,option);assert.equal(validateAbbvieChinaRowScope(html),true);
   const result=extract(html);assert.equal(result.jobs.length,1);assert.equal(result.jobs[0].locationRaw,location);
   assert.deepEqual(result.jobs[0].cities,[city]);

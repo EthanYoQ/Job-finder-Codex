@@ -22,6 +22,12 @@ const cases = [
   ["source-qilu-social", "社会招聘资深专员/高级专员(J11149)", "职能", "人力资源"],
   ["source-hengrui-social", "RWE统计师-生物统计与编程部-中央医学事务部", "医学事务", undefined],
   ["source-hengrui-social", "注册安全工程师-邛崃羊安", "生产/工程", "工程技术"],
+  ["source-novartis-social", "IP（生物）专家", "职能", "法务合规"],
+  ["source-novartis-social", "System Admin", "其他", undefined],
+  ["source-novartis-social", "Admin Assistant", "职能", "行政"],
+  ["source-novartis-social", "Principal Physician", "研发/科学", "临床科学"],
+  ["source-hengrui-social", "上游工艺工程师", "生产/工程", "工程技术"],
+  ["source-hengrui-social", "下游工艺部门经理", "生产/工程", "生产制造"],
 ];
 
 const oldJobs = cases.map(([sourceId, officialTitle], index) => ({
@@ -528,6 +534,8 @@ test("public search resolves official locality aliases, Tier labels and distinct
     ].map(([raw, city]) => ["source-pfizer-china-social", raw, "医学信息沟通专员", [city]]),
     ["source-pfizer-china-social", "CHN - Hubei (Tier 3)", "辉瑞生物制药+零售关键客户专员+武汉", ["武汉"]],
     ["source-pfizer-china-social", "CHN - Hunan (Tier 3)", "医学信息沟通专员-武汉", ["城市待核"]],
+    ["source-astrazeneca-social", "安徽", "Medical Rep - Qingyang", ["城市待核"]],
+    ["source-novo-nordisk-china-social", "China, Jinlin", "医药代表-吉林市", ["吉林"]],
     ["source-msd-china-social", "Nanning、Qionghai", "销售代表", ["南宁", "琼海"]],
     ["source-merck-china-social", "Beijing, Beijing, China", "Product Manager", ["北京"]],
     ["source-takeda-china-social", "Remote", "MCR, GI, Hohhot", ["呼和浩特"]],
@@ -569,4 +577,99 @@ test("province-only facets match the public province filter and exclude named ci
   assert.equal(query("江苏", "仅明确到省").totalJobs, 0);
   assert.equal(query("山东", "济南").totalJobs, 0);
   assert.equal(query("山东", "城市待核").totalJobs, 0);
+});
+
+test("Novo Jinlin title-corroborated 吉林 is searchable under 吉林 city filter", () => {
+  const jilinRow = { ...oldJobs[0], sourceId: "source-novo-nordisk-china-social", officialTitle: "医药代表-吉林市",
+    city: "城市待核", cities: ["城市待核"], locationRaw: "China, Jinlin" };
+  const bareRow = { ...oldJobs[0], id: "bare", sourceId: "source-novo-nordisk-china-social", officialTitle: "医药代表",
+    city: "城市待核", cities: ["城市待核"], locationRaw: "China, Jinlin" };
+  const saved = { ...snapshot, companies: [{ ...snapshot.companies[0], jobs: [jilinRow, bareRow] }] };
+  const res = searchPortableSnapshot({ city: "吉林" }, saved);
+  assert.equal(res.totalJobs, 1);
+  assert.equal(res.companies[0].jobs[0].id, jilinRow.id);
+});
+
+test("December 2026 classification expansion keeps QA/Biostat/IT/Other gates green", () => {
+  const casesDec = [
+    ["source-roche-china-social", "患者解决方案经理 - 血友病 - 上海", "商务", "商业运营"],
+    ["source-roche-china-social", "大区生态圈负责人 - 肿瘤治疗领域 - 上海", "销售", "销售管理"],
+    ["source-roche-china-social", "Assc MSAT Manager", "生产/工程", "MSAT 技术转移"],
+    ["source-roche-china-social", "Internal Control Expert", "职能", "财务"],
+    ["source-roche-china-social", "Master Data and System Expert 主数据与系统专家", "数据/IT", "数据科学"],
+    ["source-roche-china-social", "QMS Excellence Technical Lead", "质量", "质量保证"],
+    ["source-hengrui-social", "BBU代谢-AMM Leader（区域市场助理总监）-北京", "市场", "品牌市场"],
+    ["source-hengrui-social", "乳腺肿瘤SPM-艾瑞康", "市场", "品牌市场"],
+    ["source-hengrui-social", "MST技术主管", "生产/工程", "工程技术"],
+    ["source-hengrui-social", "下游工艺部门经理", "生产/工程", "生产制造"],
+    ["source-hengrui-social", "Payroll Leader", "职能", "人力资源"],
+    ["source-hengrui-social", "专利复审无效与诉讼岗", "职能", "法务合规"],
+    ["source-hengrui-social", "Sr Manager-Assitant director , BD - Non Onco", "商务", "业务拓展"],
+    ["source-hengrui-social", "分析部门负责人（小分子CMC）", "研发/科学", "研发科学"],
+    ["source-hansoh-social", "MR-血肿湖北2办(J17052)", "销售", "医药销售"],
+    ["source-hansoh-social", "RET/MET学术BP经理(J16117)", "医学事务", "医学顾问"],
+    ["source-hansoh-social", "企业事务总监(J16744)", "市场准入/政府事务", "政府事务"],
+    ["source-hansoh-social", "供应管理（副）经理(J16149)", "供应链/采购", "供应链运营"],
+    ["source-hansoh-social", "信息自动化主管(J16471)", "数据/IT", "信息技术"],
+    ["source-hansoh-social", "临床研究医师（实体瘤/血液瘤）(J13737)", "研发/科学", "临床科学"],
+    ["source-pfizer-china-social", "Admin Assistant", "职能", "行政"],
+    ["source-pfizer-china-social", "Incentive Comp Manager", "职能", "人力资源"],
+    ["source-pfizer-china-social", "DTP策略负责人", "渠道", "渠道管理"],
+    ["source-pfizer-china-social", "【医学部】ONC Hematology Medical Lead", "医学事务", "医学顾问"],
+    ["source-pfizer-china-social", "（高级）业务卓越项目经理-北京或上海", "商务", "商业运营"],
+    ["source-pfizer-china-social", "电商客户互动负责人-京东", "商务", "商业运营"],
+    ["source-astrazeneca-social", "Head of Biometrics", "研发/科学", "生物统计"],
+    ["source-astrazeneca-social", "Business Analyst", "数据/IT", "数据科学"],
+    ["source-viatris-social", "拓展代表-大同", "销售", "医药销售"],
+    ["source-viatris-social", "培训经理", "销售", "培训与赋能"],
+    ["source-viatris-social", "全国学术经理", "医学事务", "医学顾问"],
+    ["source-viatris-social", "税务经理/副经理-上海", "职能", "财务"],
+    ["source-qilu-social", "监查员(J11057)", "临床运营", "临床研究监察"],
+    ["source-qilu-social", "国际贸易销售(J11176)", "销售", "医药销售"],
+  ];
+  const mapped = casesDec.map(([sourceId, officialTitle], idx) => ({
+    ...oldJobs[0], id: `dec-${idx}`, sourceId, officialTitle, title: officialTitle
+  }));
+  const saved = { ...snapshot, companies: [{ ...snapshot.companies[0], jobs: mapped }] };
+  const result = searchPortableSnapshot({ city: "全部城市" }, saved);
+  const byId = new Map(result.companies[0].jobs.map(job => [job.id, job]));
+  for (const [idx, [, title, category, subcategory]] of casesDec.entries()) {
+    const job = byId.get(`dec-${idx}`);
+    assert.deepEqual([job.category, job.subcategory ?? undefined], [category, subcategory], title);
+  }
+});
+
+test("December 2026 city resolutions cover Novartis, AbbVie, Lilly, BMS, CSL, AstraZeneca, Pfizer and Novo while keeping conflicts pending", () => {
+  const locCases = [
+    ["source-novartis-social", "Pingliang (Gansu Province)", "医药代表", ["平凉"]],
+    ["source-novartis-social", "Qingyang (Gansu Province)", "医药代表", ["庆阳"]],
+    ["source-novartis-social", "Bozhou (Anhui Province)", "医药代表", ["亳州"]],
+    ["source-novartis-social", "Xingyi (Guizhou Province)", "医药代表", ["兴义"]],
+    ["source-abbvie-china-social", "Guangyuan, Sichuan", "Medical Rep", ["城市待核"]],
+    ["source-abbvie-china-social", "Shangqiu, Henan", "Medical Specialist", ["城市待核"]],
+    ["source-abbvie-china-social", "Tongliao, Inner Mongolia", "Medical Rep", ["城市待核"]],
+    ["source-abbvie-china-social", "Baoding, Hebei", "Medical Rep", ["城市待核"]],
+    ["source-astrazeneca-social", "江苏 泰州市", "Business Analyst", ["泰州"]],
+    ["source-bms-china-social", "Shaoguan - CN", "Medical Specialist", ["韶关"]],
+    ["source-bms-china-social", "Field - China", "Account Executive", ["城市待核"]],
+    ["source-csl-china-social", "China - Field Sales", "Product Specialist, Ningbo", ["宁波"]],
+    ["source-csl-china-social", "China - Unit 4005-06, Onelink Center", "(Senior) Field Marketing Manager (Guangzhou)", ["广州"]],
+    ["source-lilly-china-social", "Luo He, China", "Medical Representative", ["漯河"]],
+    ["source-lilly-china-social", "Tong Liao, China", "Medical Representative", ["通辽"]],
+    ["source-lilly-china-social", "Xi Lin Hao Te, China", "Medical Representative", ["锡林浩特"]],
+    ["source-pfizer-china-social", "China - Jilin - SongYuan", "医学信息沟通专员 - 松原", ["松原"]],
+    ["source-pfizer-china-social", "CHN - Guizhou (Tier 3) | China - Guizhou - Guiyang | China - Guizhou - Bijie | China - Guizhou - ZunYi | China - Guizhou - Liupanshui", "零售关键客户主管", ["贵阳", "毕节", "遵义", "六盘水"]],
+    ["source-pfizer-china-social", "China - Shanxi - Xi'an", "零售关键客户专员", ["城市待核"]],
+    ["source-novo-nordisk-china-social", "China, Liaoyuan", "医药代表-辽源", ["辽源"]],
+    ["source-novo-nordisk-china-social", "China, Jinlin", "医药代表-吉林市", ["吉林"]],
+  ];
+  const rows = locCases.map(([sourceId, locationRaw, officialTitle], idx) => ({
+    ...oldJobs[0], id: `loc-${idx}`, sourceId, officialTitle, locationRaw, city: "城市待核", cities: ["城市待核"]
+  }));
+  const saved = { ...snapshot, companies: [{ ...snapshot.companies[0], jobs: rows }] };
+  const result = searchPortableSnapshot({ city: "全部城市" }, saved);
+  const byId = new Map(result.companies[0].jobs.map(job => [job.id, job]));
+  for (const [idx, [, raw, , expectedCities]] of locCases.entries()) {
+    assert.deepEqual(byId.get(`loc-${idx}`).cities, expectedCities, raw);
+  }
 });

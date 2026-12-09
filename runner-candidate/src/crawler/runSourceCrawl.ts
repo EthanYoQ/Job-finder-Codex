@@ -1340,11 +1340,16 @@ function strictJnjOpaqueDetailReplay(
     cities: string[];
   }>();
 
+  const quarantinedCoords = new Set(
+    (evidence.jobQuarantines ?? []).map((row) => `${row.pageSequence}:${row.recordIndex}`)
+  );
+
   for (const page of evidence.pages) {
     const pageArtifact = artifacts.get(page.artifactLogicalKey);
     const pageRoot = pageArtifact ? strictUniqueJsonRecord(pageArtifact.body) : undefined;
     if (!pageRoot || !Array.isArray(pageRoot.jobPostings)) return false;
     for (const [recordIndex, candidate] of pageRoot.jobPostings.entries()) {
+      if (quarantinedCoords.has(`${page.sequence}:${recordIndex}`)) continue;
       const raw = strictRecord(candidate);
       if (!raw) return false;
       const title = strictGateString(raw.title);

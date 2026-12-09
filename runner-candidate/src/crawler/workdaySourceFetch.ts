@@ -980,7 +980,7 @@ export function createWorkdaySourceFetch(deps: WorkdaySourceFetchDeps = {}): Sou
           } else if (!hasRecordLevelChinaEvidence(raw, plan.workday.cityHints)) {
             const opaqueLocationCount = exactOpaqueMultiLocationCount(raw.locationsText);
             if (opaqueMultiLocationDetailPolicy && opaqueLocationCount !== undefined) {
-              const failOpaqueDetail = (reason: string, recordedAt = response.capturedAt) => {
+              const failOpaqueDetail = (reason: string, recordedAt = response.capturedAt, transportFailure?: TransportFailure) => {
                 validationDiscardCount += 1;
                 fetchLosses.push({
                   stage: "VALIDATION" as const,
@@ -1007,7 +1007,7 @@ export function createWorkdaySourceFetch(deps: WorkdaySourceFetchDeps = {}): Sou
                   validationDiscardCount,
                   fetchLosses
                 });
-                return failed(capturedAt, `Workday opaque multi-location detail validation failed: ${reason}`, latestEvidence);
+                return failed(capturedAt, `Workday opaque multi-location detail validation failed: ${reason}`, latestEvidence, undefined, transportFailure);
               };
               if (!detailHttp) {
                 return failOpaqueDetail("an injected Workday POST transport requires an explicit detail client");
@@ -1020,13 +1020,6 @@ export function createWorkdaySourceFetch(deps: WorkdaySourceFetchDeps = {}): Sou
                   url: detailUrl,
                   referer: plan.source.officialEntryUrl
                 });
-                artifacts.push(workdayArtifact(
-                  `workday-detail-${String(pageIndex).padStart(4, "0")}-${String(recordIndex).padStart(4, "0")}`,
-                  "ATS_API_RESPONSE",
-                  detailUrl,
-                  detailResponse,
-                  "$.jobPostingInfo"
-                ));
                 const detail = validateOpaqueMultiLocationDetail({
                   response: detailResponse,
                   detailUrl,
@@ -1040,15 +1033,43 @@ export function createWorkdaySourceFetch(deps: WorkdaySourceFetchDeps = {}): Sou
                   selectedMainlandLocations,
                   cityHints: plan.workday.cityHints
                 });
+                artifacts.push(workdayArtifact(
+                  `workday-detail-${String(pageIndex).padStart(4, "0")}-${String(recordIndex).padStart(4, "0")}`,
+                  "ATS_API_RESPONSE",
+                  detailUrl,
+                  detailResponse,
+                  "$.jobPostingInfo"
+                ));
                 normalized = enrichWorkdayJob(raw, {
                   origin,
                   sitePath,
                   ...(plan.workday.cityHints ? { cityHints: plan.workday.cityHints } : {})
                 }).map((job) => ({ ...job, locationRaw: detail.locationRaw, cities: detail.cities }));
               } catch (error) {
+                if (isWorkdayCooldownError(error)) throw error;
+                const isAccessBlocked = detailResponse?.status === 403 || detailResponse?.status === 429;
+                const accessFailure = isAccessBlocked
+                  ? retryableHttpTransportFailure(detailResponse.status, detailResponse.retryAfter)
+                  : undefined;
+                if (
+                  hasWorkdayJobQuarantine(plan) &&
+                  !isAccessBlocked &&
+                  !currentOfficialSourceAttemptSignal()?.aborted
+                ) {
+                  validationDiscardCount += 1;
+                  fetchLosses.push({
+                    stage: "VALIDATION",
+                    reason: "Workday opaque multi-location detail validation failed",
+                    rawLocator,
+                    details: { code: "OPAQUE_DETAIL_UNVERIFIED", pageSequence: pageIndex, recordIndex },
+                    recordedAt: detailResponse?.capturedAt ?? response.capturedAt
+                  });
+                  continue;
+                }
                 return failOpaqueDetail(
                   error instanceof Error ? error.message : String(error),
-                  detailResponse?.capturedAt ?? response.capturedAt
+                  detailResponse?.capturedAt ?? response.capturedAt,
+                  accessFailure
                 );
               }
             } else {

@@ -12,6 +12,7 @@ import { officialJsonNetworkArtifact, persistentOfficialJsonJobId, irreversibleO
 import { sanitizeEvidenceHttpUrl, type PersistentSourceFetchEvidence, type SourceFetchArtifactDraft } from './sourceFetchEvidence';
 import { hasUniqueJsonObjectKeys } from './strictJsonObjectKeys';
 import { currentOfficialSourceAttemptSignal, officialHttpTimeoutMs } from './officialHttpRuntimeLimits';
+import { officialEgressFetchTarget } from './officialEgressProxy';
 import type { OfficialJsonHttpRequest, OfficialJsonHttpResponse } from './officialJsonSourceFetch';
 
 const SOURCES = {
@@ -111,7 +112,8 @@ function quarantineRow(plan:SourceCrawlPlan,row:ReturnType<typeof rows>[number],
 }
 async function fetchDetail(request:OfficialJsonHttpRequest,sourceSignal:AbortSignal,onBlocked:()=>void):Promise<OfficialJsonHttpResponse>{
   const signal=AbortSignal.any([sourceSignal,AbortSignal.timeout(officialHttpTimeoutMs())]);signal.throwIfAborted();
-  const response=await fetch(request.url,{method:'GET',headers:request.headers??{},redirect:'error',credentials:'omit',signal});
+  const egressTarget=officialEgressFetchTarget(request.url);
+  const response=await (egressTarget?.fetchImpl??fetch)(request.url,{method:'GET',headers:request.headers??{},redirect:'error',credentials:'omit',signal,...(egressTarget?{dispatcher:egressTarget.dispatcher}:{})} as RequestInit);
   if(response.status===403||response.status===429)onBlocked();
   const length=response.headers.get('content-length');
   if(response.url!==request.url||length!==null&&(!/^\d+$/u.test(length)||Number(length)>MAX_BODY)){await response.body?.cancel();throw Error('BEISEN_DETAIL_RESPONSE_INVALID');}

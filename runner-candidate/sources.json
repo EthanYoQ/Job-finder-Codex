@@ -139,7 +139,7 @@
       "companyId": "company-johnson-innovative-medicine",
       "companyName": "强生中国（集团招聘范围，含创新制药与医疗科技）",
       "route": "TRUE_A",
-      "sourceConfigSha256": "80d9610e77965de2e15efba070735e77227c70efedb543d110bb259f75782cf3"
+      "sourceConfigSha256": "511deb35077ee9a0592517cacc5cfd054b5a577f3f80aac539f189584d60b507"
     },
     {
       "sourceId": "source-kelun-social",
@@ -194,8 +194,8 @@
       "sourceId": "source-pfizer-china-social",
       "companyId": "company-pfizer-china",
       "companyName": "辉瑞中国",
-      "route": "TRUE_A",
-      "sourceConfigSha256": "44247af9aeabbb56f362594c2442bf609347ef0754533157fed387bc35bb8e81"
+      "route": "TRUE_B",
+      "sourceConfigSha256": "84aaab8bad3579630eec1b12d3f09236755b3a25d0b7751ca8584a9a53a83413"
     },
     {
       "sourceId": "source-qilu-social",

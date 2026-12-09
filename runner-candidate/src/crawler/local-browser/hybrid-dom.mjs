@@ -1,6 +1,7 @@
 import { createMokaDomRuntime } from './moka-b-browser-runtime.mjs';
 import { createSanofiDomRuntime } from './sanofi-browser-runtime.mjs';
 import { createChromiumDom } from './chromium-dom.mjs';
+import { officialPlaywrightProxyArgs } from '../officialEgressProxy.ts';
 
 export async function captureHybridDom(sourceId, cua) {
   const sanofi = sourceId === 'source-sanofi-china-social';
@@ -25,8 +26,11 @@ export async function captureHybridDom(sourceId, cua) {
 
 export async function captureLocalHybridDom(sourceId, signal) {
   const { chromium } = await import('playwright-core');
+  const extraArgs = sourceId === 'source-sanofi-china-social'
+    ? officialPlaywrightProxyArgs('https://jobs.sanofi.cn/%e6%b1%82%e8%81%8c/%E4%B8%AD%E5%9B%BD/2649/2/1814991/35/105/50/2')
+    : [];
   const cua = await createChromiumDom({ chromium, executablePath: process.platform === 'win32'
-    ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium' });
+    ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium', extraArgs });
   const abort = () => { void cua.close().catch(() => {}); };
   signal?.addEventListener('abort', abort, { once: true });
   try {

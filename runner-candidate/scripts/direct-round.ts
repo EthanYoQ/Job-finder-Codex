@@ -21,7 +21,7 @@ import { isSourceTemporarilyPaused } from "../src/release/portableSourceCoverage
 
 type Route = { sourceId: string; companyId: string; route: "PORTABLE" | "TRUE_A" | "TRUE_B"; sourceConfigSha256: string };
 const workdaySources = new Set([
-  "source-biogen-china-social"
+  "source-biogen-china-social", "source-johnson-innovative-medicine-social", "source-pfizer-china-social"
 ]);
 
 function interleaveWorkday<T extends { sourceId: string }>(routes: readonly T[]): T[] {
@@ -38,7 +38,10 @@ function interleaveWorkday<T extends { sourceId: string }>(routes: readonly T[])
   return ordered;
 }
 
-export function pacedWorkdaySourceTimeout(_sourceId: string): number | undefined {
+export function pacedWorkdaySourceTimeout(sourceId: string): number | undefined {
+  if (sourceId === "source-pfizer-china-social" || sourceId === "source-johnson-innovative-medicine-social") {
+    return 30 * 60_000;
+  }
   return undefined;
 }
 
@@ -141,7 +144,7 @@ export async function runDirectRound(input: { db: PrismaClient; leaseDb: Portabl
           db: input.db as never, ...runtime, identity: identityForSource(candidate, row.sourceId), now: () => new Date(),
           publicationPolicy: "SOURCE_ATOMIC_LAST_GOOD_V1", portableLease: lease, force: true,
           ...(input.onSourceTransportObservation ? {onSourceTransportObservation:input.onSourceTransportObservation} : {}),
-          ...(["source-johnson-innovative-medicine-social", "source-sanofi-china-social"].includes(row.sourceId) ? { sourceAttemptTimeoutMs: 30 * 60 * 1_000 } : {}),
+          ...(row.sourceId === "source-sanofi-china-social" ? { sourceAttemptTimeoutMs: 30 * 60 * 1_000 } : {}),
           ...(workdayTimeout === undefined ? {} : { sourceAttemptTimeoutMs: workdayTimeout }),
           ...(row.sourceId === "source-novartis-social" ? { sourceAttemptTimeoutMs: 25 * 60 * 1_000 } : {}),
           ...(row.sourceId === "source-novo-nordisk-china-social" ? { sourceAttemptTimeoutMs: NOVO_NATIVE_RETRY.sourceMs } : {}),
