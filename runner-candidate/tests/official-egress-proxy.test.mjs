@@ -11,6 +11,7 @@ import {
   officialPlaywrightProxyArgs,
   officialPlaywrightProxyOption
 } from "../src/crawler/officialEgressProxy.ts";
+import { officialDomProxyArgs } from "../src/crawler/local-browser/official-dom.mjs";
 import { fetchWithOfficialTimeout } from "../src/crawler/officialHttpRuntimeLimits.ts";
 
 const env = { JOBFINDER_EGRESS_PROXY_URL: "http://127.0.0.1:18080" };
@@ -117,4 +118,20 @@ test("officialEgressFetchTarget, officialPlaywrightProxyArgs, and fetchWithOffic
   assert.equal(await liveRes.text(), "proxied-live-ok");
   assert.deepEqual(targetHits, ["/ping"]);
   await liveTarget.dispatcher.destroy?.();
+});
+
+test("officialDomProxyArgs configures proxy PAC for CSPC and Boehringer DOM sources", () => {
+  for (const [sourceId, sampleUrl, host] of [
+    ["source-cspc-social", "https://ehr.e-cspc.com:8081/RedseaPlatform/x", "ehr.e-cspc.com"],
+    ["source-boehringer-ingelheim-china-social", "https://campus.51job.com/BI/recruitSociety.html", "campus.51job.com"]
+  ]) {
+    const args = officialDomProxyArgs(sourceId, env);
+    assert.equal(args.length, 1);
+    assert.ok(args[0].startsWith("--proxy-pac-url=data:application/x-ns-proxy-autoconfig;base64,"));
+    const decodedPac = Buffer.from(args[0].split(",", 2)[1], "base64").toString("utf8");
+    const findProxy = new Function(`${decodedPac}\nreturn FindProxyForURL;`)();
+    assert.equal(findProxy(sampleUrl, host), "PROXY 127.0.0.1:18080");
+    assert.deepEqual(officialDomProxyArgs(sourceId, {}), []);
+  }
+  assert.deepEqual(officialDomProxyArgs("source-johnson-innovative-medicine-social", env), []);
 });
