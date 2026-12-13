@@ -70,6 +70,8 @@ const CITY_PROVINCES = new Map<string, string>([
   ...PREFECTURES.flatMap(([code, names]) => names.split(" ").map(name => [name, code] as [string, string]))
 ]);
 
+const NOT_A_MAINLAND_PLACE = /^(?:全球|海外|境外|国外|国际|远程|多地|多个地点|混合办公|居家办公|未披露|不限|未知|其他|其它|待定|面议)$|^(?:亚太|亚洲|欧洲|北美|南美|拉美|非洲|中东|东南亚|大洋洲)|^(?:首尔|大阪|京都|曼谷|河内|胡志明|吉隆坡|雅加达|马尼拉|孟买|新德里|迪拜|巴黎|柏林|慕尼黑|法兰克福|苏黎世|日内瓦|巴塞尔|布鲁塞尔|阿姆斯特丹|哥本根|哥本哈根|丹麦|挪威|芬兰|葡萄牙|希腊|匈牙利|捷克|罗马尼亚|乌克兰|哈萨克斯坦|乌兹别克斯坦|埃及|尼日利亚|肯尼亚|巴基斯坦|孟加拉|斯里兰卡|缅甸|柬埔寨|老挝|蒙古国|洛杉矶|旧金山|芝加哥|费城|新泽西|加州|多伦多|悉尼|墨尔本|莫斯科)/u;
+
 type Place = { province?: string; city?: string; nationwide?: boolean };
 const COUNTRIES = new Set(["中国", "中国大陆", "中华人民共和国", "中国境内", "china", "mainland china", "china mainland", "prc", "cn"]);
 function country(value:string):boolean { return COUNTRIES.has(value.normalize("NFKC").trim().toLowerCase()); }
@@ -88,7 +90,10 @@ function segment(value:string):Place|undefined {
     return CITY_PROVINCES.get(city)===province ? {province,city} : {province};
   }
   const city=clean.replace(/市$/u, "");
-  return CITY_PROVINCES.has(city) ? {province:CITY_PROVINCES.get(city)!,city} : province ? {province} : undefined;
+  if (CITY_PROVINCES.has(city)) return {province:CITY_PROVINCES.get(city)!,city};
+  if (province) return {province};
+  // 国内招聘站的中文陌生地名（多为县级市）留作待核城市，不能因为表里没有就判为不在国内。
+  return /^[\p{Script=Han}]{2,12}$/u.test(clean) && !NOT_A_MAINLAND_PLACE.test(clean) ? {} : undefined;
 }
 function places(value:string):Place[]|undefined {
   const parts=value.split(/[,，;；/／|｜、()（）\r\n]+/u).map(x=>x.trim()).filter(Boolean);

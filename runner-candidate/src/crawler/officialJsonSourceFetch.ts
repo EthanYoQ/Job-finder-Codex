@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import {isolateRedseaJobs,redseaRawObservationId} from './redseaJobQuarantine';
 import {qiluReviewedRowGeography} from './manualChromeQiluReplay';
 import { hasExactFosunMainlandGeography, mainlandDisplayCities } from "./fosunScopeGeography";
@@ -999,7 +1000,7 @@ async function fetchSingleResponseOfficialJson({
     };
     try {
       const entry = await html(entryUrl, "novo-native-entry"), base = novoNativeDetailBase(entry.body);
-      if (!base || novoNestedResponse.total > 500) throw new Error("Novo native entry or bounded listing is unresolved");
+      if (!base || novoNestedResponse.total > 5_000) throw new Error("Novo native entry or bounded listing is unresolved");
       for (let i = 0; i < novoNestedResponse.total; i++) {
         const raw=novoNestedResponse.rawJobs[i] as Record<string,unknown>,projection=novoNestedResponse.jobs[i];
         try {
@@ -2962,7 +2963,7 @@ async function fetchCnstaff({
     return failed(capturedAt, "CNStaff official URL configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 15));
-  const maxPages = Math.max(1, config.maxPages ?? 50);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const artifacts: SourceFetchArtifactDraft[] = [];
   const pages: SourceFetchPageTrace[] = [];
   const counts: PersistentSourceFetchEvidence["fetchCounts"] = {
@@ -3286,7 +3287,7 @@ async function fetchBeisenZhiye2022({
     return failed(capturedAt, "Beisen Zhiye official URL configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 100));
-  const maxPages = Math.max(1, config.maxPages ?? 50);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const category = config.category ?? "1";
   const displayFields = config.displayFields ?? [...DEFAULT_BEISEN_ZHIYE_DISPLAY_FIELDS];
   if (config.mixedLocationPolicy === "INHERIT_MAINLAND_PARENT_FOR_SIBLING_LOCATIONS" &&
@@ -3886,7 +3887,7 @@ async function fetchPhenomWidgets({
   const seenOfficialIds = new Set<string>();
   const firstRawByOfficialId = new Map<string, { pageIndex: number; recordIndex:number; serialized: string }>();
   let pageSize = Math.max(1, Math.min(exactRocheRequestBoundOmittedOffset ? 250 : 100, config.pageSize ?? 50));
-  const maxPages = Math.max(1, config.maxPages ?? 20);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const countryFilter = config.countryFilter ?? "China";
   const facetScope = validPhenomFacetScope(config.facetScope);
   if (config.facetScope && !facetScope) {

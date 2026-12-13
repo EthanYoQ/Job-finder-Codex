@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import {hasRedseaJobQuarantine,replayRedseaJobs} from './redseaJobQuarantine';
 import {mokaRawJobId,mokaQuarantineAt,mokaQuarantinedDetailKey} from './mokaJobQuarantine';
 import { CITY_PENDING } from "../domain/jobLocation";
@@ -2356,7 +2357,7 @@ function strictPhenomRequestContracts(
         endpoint,
         pageConfig,
         pageSize,
-        maxPages: Math.max(1, config.maxPages ?? 20),
+        maxPages: pageSafetyLimit(config.maxPages),
         allowOmittedOffsetForSinglePage: config.allowOmittedOffsetForSinglePage === true,
         facetScope
       });
@@ -4062,7 +4063,7 @@ function strictCnstaffRequestContracts(
   if (!strictCnstaffPlanBinding(plan)) return strictGateTrace(plan, "CNSTAFF_PLAN");
   const config = plan.officialJsonFetch;
   if (config?.kind !== "cnstaff" || evidence.pages.length === 0 ||
-    evidence.artifacts.length !== evidence.pages.length || evidence.pages.length > config.maxPages!) return strictGateTrace(plan, "CNSTAFF_ENVELOPE");
+    evidence.artifacts.length !== evidence.pages.length || evidence.pages.length > pageSafetyLimit(config.maxPages)) return strictGateTrace(plan, "CNSTAFF_ENVELOPE");
   if(evidence.jobQuarantines?.length&&!jobQuarantineLossesMatch(evidence))return false;
   const artifacts = new Map(evidence.artifacts.map((artifact) => [artifact.logicalKey, artifact]));
   if (artifacts.size !== evidence.artifacts.length) return strictGateTrace(plan, "CNSTAFF_ARTIFACT_KEYS");
@@ -4400,7 +4401,7 @@ function strictPlanUrlRules(plan: SourceCrawlPlan): StrictUrlRule[] | undefined 
     }
     if (strategy?.kind === "jobsyn-solr") {
       if (!strictJobsynPlanBinding(plan)) return undefined;
-      for (let page = 1; page <= strategy.maxPages!; page += 1) {
+      for (let page = 1; page <= pageSafetyLimit(strategy.maxPages); page += 1) {
         rules.push(exactEndpointRule(
           `jobsyn-page-${page}`,
           strictJobsynPageUrl(strategy, page),
@@ -4417,7 +4418,7 @@ function strictPlanUrlRules(plan: SourceCrawlPlan): StrictUrlRule[] | undefined 
     }
     if (strategy?.kind === "cnstaff") {
       if (!strictCnstaffPlanBinding(plan)) return undefined;
-      for (let page = 1; page <= strategy.maxPages!; page += 1) {
+      for (let page = 1; page <= pageSafetyLimit(strategy.maxPages); page += 1) {
         rules.push(exactEndpointRule(
           `cnstaff-page-${page}`,
           strictCnstaffPageUrl(plan.source.officialEntryUrl, page),

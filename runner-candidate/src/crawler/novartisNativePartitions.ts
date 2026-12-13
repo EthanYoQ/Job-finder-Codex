@@ -1,3 +1,4 @@
+import { currentOfficialSourceAttemptSignal } from "./officialHttpRuntimeLimits";
 import { load } from "cheerio";
 import {jobQuarantineLoss,JOB_QUARANTINE_PAGINATION,type JobQuarantine} from "./jobQuarantine";
 import { explicitlyForeignOrNonMainlandLocation } from "./officialJsonEvidence";
@@ -237,12 +238,24 @@ export function replayNovartisNativePartitions(plan:SourceCrawlPlan,e:Persistent
       scope:"SOURCE",artifactLogicalKey:"novartis-partitions-root",extractorLocator:"novartis-native-partition-root-v1"}));
   return projected;
 }
-export async function acquireNovartisNativePartitions(plan:SourceCrawlPlan,http:HttpHtmlClient):Promise<SourceFetchResult> {
+/** 一轮要发几十个请求，官网偶发 500 或超时时只重试当前请求，不让整轮作废。
+ * 403、429、503 表示对方要求停手或等待，不在这里重试。 */
+const REQUEST_RETRIES=2,REQUEST_RETRY_DELAY_MS=5_000;
+async function requestWithRetry(send:()=>Promise<HttpHtmlResponse>,delay:(ms:number)=>Promise<void>):Promise<HttpHtmlResponse>{
+  for(let retry=0;;retry++){
+    try{const response=await send();if(retry===REQUEST_RETRIES||![500,502,504].includes(response.status))return response;}
+    catch(error){const failure=retryableTransportFailureFromError(error);
+      if(retry===REQUEST_RETRIES||!failure||failure.code==="OFFICIAL_REQUEST_DEFERRED"||currentOfficialSourceAttemptSignal()?.aborted)throw error;}
+    await delay(REQUEST_RETRY_DELAY_MS);
+  }
+}
+export async function acquireNovartisNativePartitions(plan:SourceCrawlPlan,http:HttpHtmlClient,
+  delay:(ms:number)=>Promise<void>=ms=>new Promise(resolve=>setTimeout(resolve,ms))):Promise<SourceFetchResult> {
   const artifacts:SourceFetchArtifactDraft[]=[];let capturedAt=new Date().toISOString(),transportFailure:SourceTransportFailure|undefined;
   const listCache = new Map<string, NonNullable<HttpHtmlResponse["cacheDiagnostics"]>>();
   const capture=async(url:string,key:string,role:string,channelId?:string)=>{
     const captureCacheDiagnostics = role !== "novartis-partition-same-id-detail-v1";
-    let r;try{r=await http({url,headers:{Accept:"text/html","User-Agent":"job-search-crawler/0.1"},...(captureCacheDiagnostics?{captureCacheDiagnostics:true}:{})});}catch(e){transportFailure=retryableTransportFailureFromError(e);throw e;}
+    let r;try{r=await requestWithRetry(()=>http({url,headers:{Accept:"text/html","User-Agent":"job-search-crawler/0.1"},...(captureCacheDiagnostics?{captureCacheDiagnostics:true}:{})}),delay);}catch(e){transportFailure=retryableTransportFailureFromError(e);throw e;}
     transportFailure=retryableHttpTransportFailure(r.status)??transportFailure;const a:SourceFetchArtifactDraft={id:key,logicalKey:key,kind:"OFFICIAL_COMPANY_PAGE",requestedUrl:sanitizeEvidenceHttpUrl(url),finalUrl:sanitizeEvidenceHttpUrl(r.finalUrl??url),httpStatus:r.status,
       contentType:r.contentType??"application/octet-stream",capturedAt:r.capturedAt??"",body:r.body,bodyRepresentation:"EXACT",extractorLocator:role,...(channelId?{channelId}:{})};
     artifacts.push(a);

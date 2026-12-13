@@ -7,7 +7,7 @@ import { SANOFI_CN_INDEPENDENT_PATH } from "../runner-candidate/src/crawler/sano
 import { sanofiPersistentJobId } from "../runner-candidate/src/crawler/sanofiLegacyIdentity";
 import { SANOFI_INDEPENDENT_ORIGINAL_LOCATOR } from "../runner-candidate/src/crawler/traversalCertificate";
 import type { PortablePublicSnapshot } from "../web-candidate/src/db/portablePublicSnapshotRepository";
-import { classifyJob } from "../web-candidate/src/domain/jobClassification";
+import { classifyJobWithoutFallback } from "../web-candidate/src/domain/jobClassification";
 import type { PortablePublicJob } from "../web-candidate/src/domain/portablePublicSnapshot";
 import type { JobCategory } from "../web-candidate/src/domain/search";
 
@@ -88,7 +88,7 @@ export async function enrichSanofiPublicationClassification(
   const source = snapshot.sources.find(row => row.sourceId === SANOFI_CN_SOURCE && row.state === "PUBLISHING");
   if (!source?.selectedSourceResultId) return 0;
   const jobs = source.jobs.filter(job => job.sourceId === SANOFI_CN_SOURCE && job.sourceResultId === source.selectedSourceResultId &&
-    !job.inGrace && !job.categoryManuallyCorrected && classifyJob(job).category === "其他");
+    !job.inGrace && !job.categoryManuallyCorrected && classifyJobWithoutFallback(job).category === "其他");
   if (!jobs.length) return 0;
   const replacements = new Map<string, PortablePublicJob>();
   try {

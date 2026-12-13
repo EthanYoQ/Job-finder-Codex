@@ -30,7 +30,8 @@ test('BI requires mainland evidence while preserving unrecognized city labels',(
   assert(hasBiMainlandGeography({...kunshan,address}));
   assert.deepEqual(biDisplayCities({...kunshan,address}),pending);
  }
- for(const address of [undefined,'昆山','Unknown street','Tokyo','江苏·东京'])assert.equal(hasBiMainlandGeography({...kunshan,address}),false);
+ for(const address of [undefined,'昆山','Unknown street'])assert(hasBiMainlandGeography({...kunshan,address}));
+ for(const address of ['Tokyo','江苏·东京'])assert.equal(hasBiMainlandGeography({...kunshan,address}),false);
  for(const field of ['jobareaname','workareaname','ejobareaname','eworkareaname']){
   for(const foreign of ['Tokyo','中国·东京','江苏·香港'])assert.equal(hasBiMainlandGeography({...kunshan,address:'江苏·昆山',[field]:foreign}),false,field+': '+foreign);
  }

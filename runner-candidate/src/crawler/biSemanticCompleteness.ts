@@ -51,6 +51,9 @@ export function hasBiMainlandGeography(raw: Record<string, unknown>): boolean {
   if (typeof raw.jobareaname !== "string" || !raw.jobareaname.trim() ||
     [raw.jobareaname, raw.workareaname, raw.ejobareaname, raw.eworkareaname].some(value =>
       typeof value === "string" && explicitlyForeignOrNonMainlandLocation(value.replace(/[·・]/gu, ",")))) return false;
+  // 地区名不在地级市表里时，若地址写明境外，说明两处矛盾，不算国内。
+  if (mainlandDisplayCities([raw.jobareaname]).includes(CITY_PENDING) && typeof raw.address === "string" &&
+    explicitlyForeignOrNonMainlandLocation(raw.address.replace(/[·・]/gu, ","))) return false;
   // CoAPI's per-job address can prove a province/country without naming a canonical city.
   return hasExactFosunMainlandGeography({ LocNames: [raw.jobareaname] }) ||
     hasExactFosunMainlandGeography({ LocNames: [raw.address] });

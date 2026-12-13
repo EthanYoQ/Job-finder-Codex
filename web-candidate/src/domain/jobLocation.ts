@@ -69,7 +69,7 @@ ENGLISH_ALIASES.set(key("深圳-罗湖区"), "深圳");
 ENGLISH_ALIASES.set(key("郑州-经开区"), "郑州");
 
 const PUBLISHED_CITY_ALIASES = new Map(Object.entries({
-  haerbin: "哈尔滨", changpingcounty: "北京", yinchuan: "银川", xinxiang: "新乡",
+  haerbin: "哈尔滨", haerbing: "哈尔滨", changpingcounty: "北京", yinchuan: "银川", xinxiang: "新乡",
   xining: "西宁", zhoukou: "周口", datong: "大同", sanya: "三亚", jining: "济宁",
   binzhou: "滨州", taian: "泰安", luzhou: "泸州", haiyan: "海盐", chaozhou: "潮州",
   qingyuan: "清远", jieyang: "揭阳", linfen: "临汾", "guang'an": "广安", xinzhou: "忻州",
@@ -109,6 +109,43 @@ for (const [label, city] of Object.entries(PFIZER_OFFICIAL_LOCALITIES)) {
   if (name && name !== "STIT" && !PUBLISHED_CITY_ALIASES.has(key(name))) {
     PUBLISHED_CITY_ALIASES.set(key(name), city);
   }
+}
+
+/** 全国地级市（含自治州、盟、直辖县级市）的拼音，由地级市表批量生成；同音城市不收录，仍按省份判断。 */
+const PREFECTURE_PINYIN: Readonly<Record<string, string>> = {
+  aba: "阿坝", akesu: "阿克苏", alaer: "阿拉尔", alashanmeng: "阿拉善盟", aleitai: "阿勒泰", ali: "阿里", anshan: "鞍山", anyang: "安阳",
+  baicheng: "白城", baishan: "白山", baiyin: "白银", baotou: "包头", bayannaoer: "巴彦淖尔", bayinguoleng: "巴音郭楞", bazhong: "巴中",
+  beitun: "北屯", boertala: "博尔塔拉", bozhou: "亳州", cangzhou: "沧州", changchun: "长春", changde: "常德", changdou: "昌都",
+  changji: "昌吉", changsha: "长沙", changzhi: "长治", changzhou: "常州", chengdu: "成都", chenzhou: "郴州", chongzuo: "崇左",
+  chuxiong: "楚雄", dalian: "大连", danzhou: "儋州", daxinganling: "大兴安岭", dehong: "德宏", deyang: "德阳", dingxi: "定西",
+  diqing: "迪庆", eerduosi: "鄂尔多斯", enshi: "恩施", fangchenggang: "防城港", foshan: "佛山", gannan: "甘南", ganzhou: "赣州",
+  ganzi: "甘孜", guangzhou: "广州", guigang: "贵港", guiyang: "贵阳", guoluo: "果洛", guyuan: "固原", haibei: "海北",
+  haidong: "海东", haikou: "海口", haixi: "海西", hami: "哈密", hangzhou: "杭州", hechi: "河池", hefei: "合肥", hegang: "鹤岗",
+  heihe: "黑河", hengyang: "衡阳", hetian: "和田", heyuan: "河源", hezhou: "贺州", honghe: "红河", huaian: "淮安", huanggang: "黄冈",
+  huangnan: "黄南", huangshan: "黄山", huangshi: "黄石", huhehaote: "呼和浩特", huizhou: "惠州", hulunbeier: "呼伦贝尔",
+  huyanghe: "胡杨河", huzhou: "湖州", jiaozuo: "焦作", jiaxing: "嘉兴", jiayuguan: "嘉峪关", jinan: "济南", jinchang: "金昌",
+  jingdezhen: "景德镇", jingzhou: "荆州", jinhua: "金华", jiujiang: "九江", jiuquan: "酒泉", jixi: "鸡西", jiyuan: "济源",
+  kekedala: "可克达拉", kezileisu: "克孜勒苏", kunming: "昆明", kunyu: "昆玉", laibin: "来宾", langfang: "廊坊", lasa: "拉萨",
+  liangshan: "凉山", lianyungang: "连云港", liaocheng: "聊城", lijiang: "丽江", linxia: "临夏", linyi: "临沂", linzhi: "林芝",
+  lishui: "丽水", longyan: "龙岩", loudi: "娄底", luan: "六安", maoming: "茂名", meishan: "眉山", mianyang: "绵阳", nanchang: "南昌",
+  nanjing: "南京", nanning: "南宁", nanping: "南平", naqu: "那曲", ningbo: "宁波", nujiang: "怒江", panzhihua: "攀枝花",
+  pingdingshan: "平顶山", pingliang: "平凉", puer: "普洱", puyang: "濮阳", qiandongnan: "黔东南", qianjiang: "潜江", qiannan: "黔南",
+  qingdao: "青岛", qingyang: "庆阳", qiqihaer: "齐齐哈尔", qitaihe: "七台河", quanzhou: "泉州", qujing: "曲靖", rikaze: "日喀则",
+  sansha: "三沙", shangluo: "商洛", shannan: "山南", shantou: "汕头", shanwei: "汕尾", shaoxing: "绍兴", shennongjia: "神农架",
+  shenyang: "沈阳", shenzhen: "深圳", shihezi: "石河子", shijiazhuang: "石家庄", shiyan: "十堰", shuanghe: "双河",
+  shuangyashan: "双鸭山", shuozhou: "朔州", suihua: "绥化", suizhou: "随州", suqian: "宿迁", tacheng: "塔城", taiyuan: "太原",
+  tangshan: "唐山", tianmen: "天门", tianshui: "天水", tieling: "铁岭", tiemenguan: "铁门关", tongchuan: "铜川", tongling: "铜陵",
+  tongren: "铜仁", tulufan: "吐鲁番", tumushuke: "图木舒克", weifang: "潍坊", weihai: "威海", wenshan: "文山", wuhai: "乌海",
+  wuhan: "武汉", wuhu: "芜湖", wujiaqu: "五家渠", wulanchabu: "乌兰察布", wuxi: "无锡", wuzhou: "梧州", xiamen: "厦门",
+  xiangtan: "湘潭", xiangxi: "湘西", xiangyang: "襄阳", xianning: "咸宁", xiantao: "仙桃", xilinguoleimeng: "锡林郭勒盟",
+  xinganmeng: "兴安盟", xinxing: "新星", xinyu: "新余", xishuangbanna: "西双版纳", xuancheng: "宣城", xuchang: "许昌", xuzhou: "徐州",
+  yaan: "雅安", yancheng: "盐城", yangzhou: "扬州", yantai: "烟台", yichang: "宜昌", yili: "伊犁", yingkou: "营口", yingtan: "鹰潭",
+  yiyang: "益阳", yunfu: "云浮", yushu: "玉树", yuxi: "玉溪", zaozhuang: "枣庄", zhangjiajie: "张家界", zhangye: "张掖",
+  zhangzhou: "漳州", zhengzhou: "郑州", zhenjiang: "镇江", zhongshan: "中山", zhongwei: "中卫", zhoushan: "舟山", zhuhai: "珠海",
+  zhumadian: "驻马店"
+};
+for (const [pinyin, city] of Object.entries(PREFECTURE_PINYIN)) {
+  if (!PUBLISHED_CITY_ALIASES.has(pinyin)) PUBLISHED_CITY_ALIASES.set(pinyin, city);
 }
 
 function isProvince(label: string): boolean {
@@ -398,7 +435,10 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
     const reviewed = raw.split("|").map(part => part.trim().replace(/^抚州, 福建, 中国大陆$/u, "福州, 福建, 中国大陆")).join(" | ");
     return rawPublishedCities(reviewed, /\s*\|\s*/u);
   }
-  return rawPublishedCities(raw, /\s*\|\s*/u);
+  const rawCities = rawPublishedCities(raw, /\s*\|\s*/u);
+  // 官网地点与标题写明的城市不在同一省，说明来源自相矛盾，保持待核。
+  const rawProvinces = rawCities.map(publishedCityProvince);
+  return titleCities.some(city => city !== NATIONWIDE && !rawProvinces.includes(publishedCityProvince(city))) ? [] : rawCities;
 }
 
 export function confirmedProvinceOnly(job: PublishedJobLocation): string | null {

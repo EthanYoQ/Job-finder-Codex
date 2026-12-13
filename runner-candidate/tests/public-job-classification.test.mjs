@@ -18,7 +18,7 @@ const cases = [
   ["fixture", "Sales Recruiter", "职能", "人力资源"],
   ["source-qilu-social", "质量研究国际注册总监（专业）(J10977)", "注册", "注册事务"],
   ["source-qilu-social", "化学创新药原料药研发领军人才（CSO）（海内外招聘）(J10826)", "研发/科学", "研发科学"],
-  ["source-qilu-social", "小分子创新药分析总监或首席专家（CSO）（海内外招聘）(J10834)", "其他", undefined],
+  ["source-qilu-social", "小分子创新药分析总监或首席专家（CSO）（海内外招聘）(J10834)", "研发/科学", "研发科学"],
   ["source-qilu-social", "社会招聘资深专员/高级专员(J11149)", "职能", "人力资源"],
   ["source-hengrui-social", "RWE统计师-生物统计与编程部-中央医学事务部", "医学事务", undefined],
   ["source-hengrui-social", "注册安全工程师-邛崃羊安", "生产/工程", "工程技术"],
@@ -117,7 +117,7 @@ test("verified departments and duties apply to the matching requisition only", (
       id, sourceId: "source-takeda-china-social", category: "其他",
       officialTitle: "China Biomarker Lead",
       officialUrl: `https://jobs.takeda.com/job/shanghai/china-biomarker-lead/1113/${id}`,
-      expected: id === "101034777968" ? ["研发/科学", "转化医学"] : ["其他", undefined],
+      expected: id === "101034777968" ? ["研发/科学", "转化医学"] : ["研发/科学", "研发科学"],
     })),
     ...[
       ["10090075", "Head of GBA Strategy & Operation", "head-gba-strategy-operation", "职能"],
@@ -126,11 +126,11 @@ test("verified departments and duties apply to the matching requisition only", (
       ["10090557", "Capability Building Manager - Rheum", "capability-building-manager-rheum", "销售"],
       ["10086238", "Clinical Development Medical Manager", "clinical-development-medical-manager", "研发/科学"],
       ["10090055", "Clinical Development Medical Manager", "clinical-development-medical-manager", "研发/科学"],
-      ["99999999", "Capability Building Manager - Area", "capability-building-manager-area", "其他"],
-    ].map(([id, officialTitle, slug, category]) => ({
+      ["99999999", "Capability Building Manager - Area", "capability-building-manager-area", "销售", "培训与赋能"],
+    ].map(([id, officialTitle, slug, category, subcategory]) => ({
       id, officialTitle, sourceId: "source-novartis-social", category: "其他",
       officialUrl: `https://www.novartis.com.cn/careers/career-search/job/details/req-${id}-${slug}`,
-      expected: [category, undefined],
+      expected: [category, subcategory],
     })),
   ];
   const storedJobs = evidenceJobs.map(({expected, ...job}) => ({ ...oldJobs[0], ...job, title: job.officialTitle }));
@@ -143,7 +143,7 @@ test("verified departments and duties apply to the matching requisition only", (
     const job = published.get(id);
     assert.deepEqual([job.category, job.subcategory ?? undefined], expected, id);
   }
-  assert.equal(search(["销售"]).totalJobs, 14);
+  assert.equal(search(["销售"]).totalJobs, 15);
   assert.equal(search(["医药销售"]).totalJobs, 10);
   assert.equal(search(["医学事务"]).totalJobs, 0);
   assert.equal(search(["MSAT 技术转移"]).totalJobs, 1);
@@ -483,7 +483,7 @@ test("expanded unambiguous pharmaceutical role classifications leave ambiguous t
     ["source-qilu-social", "JAVA开发顾问(J10922)", "数据/IT", "信息技术"],
     ["source-qilu-social", "MES项目经理(J11159)", "数据/IT", "信息技术"],
     ["source-viatris-social", "临床研究负责人", "临床运营", "临床研究执行"],
-    ["source-amgen-china-social", "Regional Manager-BI-North", "其他", undefined],
+    ["source-amgen-china-social", "Regional Manager-BI-North", "销售", "销售管理"],
   ];
   const expandedJobs = expandedCases.map(([sourceId, officialTitle], id) => ({
     ...oldJobs[0], id: `exp-${id}`, sourceId, officialTitle, title: officialTitle,
