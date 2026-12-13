@@ -1,6 +1,7 @@
 import { currentOfficialSourceAttemptSignal } from './officialHttpRuntimeLimits';
 import { ajingaRoute, captureSanofiChineseAjinga, replaySanofiChineseAjinga } from "./sanofiChineseAjinga";
 import type { SourceFetchArtifactDraft } from "./sourceFetchEvidence";
+import { mapWithWorkers } from "./boundedWorkers";
 import { load } from "cheerio";
 import { isDeepStrictEqual as same } from "node:util";
 import type { HttpHtmlClient } from "./httpHtmlSourceFetch";
@@ -63,48 +64,43 @@ function projectRow(payload:Record<string,unknown>,observedAt:string,after:strin
  }catch{return {sourceJobId:`sanofi-independent-unknown:${row.id}`,rawEvidenceId,marker:'UNKNOWN_JOB',decision:undefined,descriptionAnomaly:undefined};}
 }
 
-/** Keeps the original group of four; a failed job cannot stop the next group. */
+/** 固定 4 个并发；单条岗位失败不影响其他岗位。 */
 export async function captureSanofiChineseIndependent(input:{dom:SanofiChineseDomCapture;http?:HttpHtmlClient;now?:()=>Date;signal?:AbortSignal;onReceipt?:(r:NativeReceipt,index:number)=>Promise<void>}):Promise<{observedAt:string;pages:OfficialJsonRenderedPageCapture[]}> {
  const {total,rows}=validateSanofiChineseDom(input.dom),now=input.now??(()=>new Date()),after=input.dom.pages.at(-1)!.capturedAt;
  assert(now().getTime()>=Date.parse(after)&&now().getTime()-Date.parse(input.dom.observedAt)<=30*60_000);
  const base=input.http??sanofiChineseHttp;let ordinal=0,fatalError:unknown;
  const check=()=>{input.signal?.throwIfAborted();currentOfficialSourceAttemptSignal()?.throwIfAborted();if(fatalError)throw fatalError;};
- const pages:OfficialJsonRenderedPageCapture[]=[];
- for(const [pageIndex,own] of rows.entries()){
-  const domPage=input.dom.pages[pageIndex]!,rawRows:Array<OfficialJsonRenderedPageCapture['rawRows'][number]>=[];
-  const collect=async(row:SanofiChineseRow,recordIndex:number)=>{
-   const payload:Record<string,unknown>={captureMethod:SANOFI_CN_INDEPENDENT_PATH,domPage,domRow:row},trail:NativeReceipt[]=[];
-   const http:HttpHtmlClient=async request=>{
-    check();const response=await base(request);
-    const receipt:NativeReceipt={method:'GET',url:request.url,finalUrl:response.finalUrl??'',status:response.status,contentType:response.contentType??'',capturedAt:response.capturedAt??now().toISOString(),body:response.body,bodySha256:sanofiHash(response.body),...(request.redirect==='error'?{redirect:'error'}:{})};
-    trail.push(receipt);
-    if([403,429].includes(receipt.status))fatalError??=Object.assign(Error('SANOFI_CN_INDEPENDENT_ACCESS_RESTRICTED'),{httpStatus:receipt.status});
-    try{await input.onReceipt?.(receipt,ordinal++);}catch(error){fatalError??=error instanceof Error?error:Error('SANOFI_CN_INDEPENDENT_RECEIPT_PERSIST_FAILED');}
-    check();return {...response,capturedAt:receipt.capturedAt};
-   };
-   const get=async(url:string,redirect?:'error')=>{
-    await http({url,method:'GET',headers:{Accept:'text/html','User-Agent':'job-search-independent-validator/0.1'},...(redirect?{redirect}:{})});return trail.at(-1)!;
-   };
-   try{
-    check();assert(validDomRow(row));const detailResponse=await get(row.url);payload.detailResponse=detailResponse;validateReceipt(detailResponse,row.url,after);
-    const detail=parseSanofiChineseDetail(detailResponse.body,row);
-    if(detail.countryScope==='MAINLAND'&&ajingaRoute(detail)){
-      const originals:SourceFetchArtifactDraft[]=[];payload.ajingaArtifacts=originals;
-      await captureSanofiChineseAjinga(detail,input.dom.observedAt,http,a=>{originals.push(a);},{detailResponse});
-    }else if(detail.countryScope==='MAINLAND')payload.nativeResponse=await get(detail.applyUrl,'error');
-   }catch{check();payload.jobUnavailable={code:'JOB_CAPTURE_UNAVAILABLE',capturedAt:now().toISOString()};payload.receiptTrail=trail;}
-   const outcome=projectRow(payload,input.dom.observedAt,after);
-   if(outcome.marker==='UNKNOWN_JOB'){payload.jobUnavailable??={code:'JOB_UNVERIFIED',capturedAt:now().toISOString()};payload.receiptTrail=trail;}
-   else if(outcome.descriptionAnomaly)payload.descriptionAnomaly=outcome.descriptionAnomaly;
-   return {sourceJobId:outcome.sourceJobId,rawEvidenceId:outcome.rawEvidenceId,recordIndex,scopeMarker:outcome.marker,scopeDecision:outcome.marker==='PUBLISHING'?'INCLUDED_MAINLAND' as const:'EXCLUDED_AUDITED' as const,rawPayload:payload};
+ const collect=async({row,pageIndex,recordIndex}:{row:SanofiChineseRow;pageIndex:number;recordIndex:number})=>{
+  check();const domPage=input.dom.pages[pageIndex]!;
+  const payload:Record<string,unknown>={captureMethod:SANOFI_CN_INDEPENDENT_PATH,domPage,domRow:row},trail:NativeReceipt[]=[];
+  const http:HttpHtmlClient=async request=>{
+   check();const response=await base(request);
+   const receipt:NativeReceipt={method:'GET',url:request.url,finalUrl:response.finalUrl??'',status:response.status,contentType:response.contentType??'',capturedAt:response.capturedAt??now().toISOString(),body:response.body,bodySha256:sanofiHash(response.body),...(request.redirect==='error'?{redirect:'error'}:{})};
+   trail.push(receipt);
+   if([403,429].includes(receipt.status))fatalError??=Object.assign(Error('SANOFI_CN_INDEPENDENT_ACCESS_RESTRICTED'),{httpStatus:receipt.status});
+   try{await input.onReceipt?.(receipt,ordinal++);}catch(error){fatalError??=error instanceof Error?error:Error('SANOFI_CN_INDEPENDENT_RECEIPT_PERSIST_FAILED');}
+   check();return {...response,capturedAt:receipt.capturedAt};
   };
-  for(let offset=0;offset<own.length;offset+=4){
-   check();const settled=await Promise.allSettled(own.slice(offset,offset+4).map((row,i)=>collect(row,offset+i)));check();
-   const failed=settled.find((r):r is PromiseRejectedResult=>r.status==='rejected');if(failed)throw failed.reason;
-   rawRows.push(...settled.map(r=>(r as PromiseFulfilledResult<Awaited<ReturnType<typeof collect>>>).value));
-  }
-  pages.push({channelId:SANOFI_CN_CHANNEL,pageNumber:pageIndex+1,declaredTotalPages:rows.length,declaredTotalJobs:total,uiRequestCandidateIds:[],rawRows,nextControlPresent:pageIndex<rows.length-1});
- }
+  const get=async(url:string,redirect?:'error')=>{
+   await http({url,method:'GET',headers:{Accept:'text/html','User-Agent':'job-search-independent-validator/0.1'},...(redirect?{redirect}:{})});return trail.at(-1)!;
+  };
+  try{
+   check();assert(validDomRow(row));const detailResponse=await get(row.url);payload.detailResponse=detailResponse;validateReceipt(detailResponse,row.url,after);
+   const detail=parseSanofiChineseDetail(detailResponse.body,row);
+   if(detail.countryScope==='MAINLAND'&&ajingaRoute(detail)){
+     const originals:SourceFetchArtifactDraft[]=[];payload.ajingaArtifacts=originals;
+     await captureSanofiChineseAjinga(detail,input.dom.observedAt,http,a=>{originals.push(a);},{detailResponse});
+   }else if(detail.countryScope==='MAINLAND')payload.nativeResponse=await get(detail.applyUrl,'error');
+  }catch{check();payload.jobUnavailable={code:'JOB_CAPTURE_UNAVAILABLE',capturedAt:now().toISOString()};payload.receiptTrail=trail;}
+  const outcome=projectRow(payload,input.dom.observedAt,after);
+  if(outcome.marker==='UNKNOWN_JOB'){payload.jobUnavailable??={code:'JOB_UNVERIFIED',capturedAt:now().toISOString()};payload.receiptTrail=trail;}
+  else if(outcome.descriptionAnomaly)payload.descriptionAnomaly=outcome.descriptionAnomaly;
+  return {sourceJobId:outcome.sourceJobId,rawEvidenceId:outcome.rawEvidenceId,recordIndex,scopeMarker:outcome.marker,scopeDecision:outcome.marker==='PUBLISHING'?'INCLUDED_MAINLAND' as const:'EXCLUDED_AUDITED' as const,rawPayload:payload};
+ };
+ const collected=await mapWithWorkers(rows.flatMap((own,pageIndex)=>own.map((row,recordIndex)=>({row,pageIndex,recordIndex}))),4,collect);check();
+ let offset=0;
+ const pages:OfficialJsonRenderedPageCapture[]=rows.map((own,pageIndex)=>({channelId:SANOFI_CN_CHANNEL,pageNumber:pageIndex+1,declaredTotalPages:rows.length,declaredTotalJobs:total,uiRequestCandidateIds:[],
+  rawRows:collected.slice(offset,offset+=own.length),nextControlPresent:pageIndex<rows.length-1}));
  replaySanofiChineseIndependent(pages);return {observedAt:input.dom.observedAt,pages};
 }
 export function replaySanofiChineseIndependent(pages:readonly OfficialJsonRenderedPageCapture[]):OfficialJsonRenderedReplay&{decisions:SanofiChineseDecision[];descriptionAnomalies:SanofiDescriptionAnomaly[]} {

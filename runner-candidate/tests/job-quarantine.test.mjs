@@ -12,15 +12,24 @@ test('identified job failures preserve only the matching prior job; an unbound r
  assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[{...q,sourceJobId:'ID-1'}]},previous)],['one']);
  assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[{...q,officialUrl:sanitizeEvidenceHttpUrl(previous[1].record.officialUrl)}]},previous)],['two']);
  assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[{...q,sourceJobId:'NEW-ID'}]},previous)],[]);
- assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[q]},previous)],['one','two']);
- assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[q]},previous,new Set(['one']))],['two']);
+ assert.deepEqual([...quarantinedPriorJobKeys({pages:[],jobQuarantines:[q]},previous)],['one','two']);
+ assert.deepEqual([...quarantinedPriorJobKeys({pages:[],jobQuarantines:[q]},previous,new Set(['one']))],['two']);
  assert.deepEqual([...quarantinedPriorJobKeys({},previous)],[]);
+});
+
+test('身份不明的岗位只让近 3 天见过的旧岗保留，更早的照常下线',()=>{
+ const q={rawLocator:'page-0#row-1',pageSequence:0,recordIndex:1,validJobId:'row-1',code:'SANOFI_JOB_UNVERIFIED'};
+ const evidence={pages:[{capturedAt:'2026-12-13T16:00:00.000Z'}],jobQuarantines:[q]};
+ const seen=(job,lastSeenAt)=>({...job,lastSeenAt});
+ const old=[seen(previous[0],'2026-12-11T16:00:00.000Z'),seen(previous[1],'2026-11-26T16:00:00.000Z')];
+ assert.deepEqual([...quarantinedPriorJobKeys(evidence,old)],['one']);
+ assert.deepEqual([...quarantinedPriorJobKeys({...evidence,jobQuarantines:[{...q,sourceJobId:'ID-2'}]},old)],['two'],'身份明确的岗位不受保留期限制');
 });
 
 test('Workday retains the same native requisition when the title slug changes, without matching another site or ID',()=>{
  const old=[{dedupeKey:'old-path',record:{sourceJobId:'workday:sha256:'+'a'.repeat(64),officialUrl:'https://tenant.myworkdayjobs.com/external/job/Shanghai/Old-title_REQ123-1'}}];
  const q={pageSequence:0,recordIndex:0,rawLocator:'page#row:0',validJobId:'q',code:'JOB_DETAIL_UNAVAILABLE',sourceJobId:'workday:sha256:'+'b'.repeat(64),officialUrl:'https://tenant.myworkdayjobs.com/external/job/Shanghai/New-title_REQ123-1'};
- assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[q]},old)],['old-path']);
+ assert.deepEqual([...quarantinedPriorJobKeys({pages:[],jobQuarantines:[q]},old)],['old-path']);
  for(const url of [q.officialUrl.replace('REQ123','REQ124'),q.officialUrl.replace('/external/','/other-site/'),q.officialUrl.replace('tenant.','other.')])
   assert.deepEqual([...quarantinedPriorJobKeys({jobQuarantines:[{...q,officialUrl:url}]},old)],[]);
 });

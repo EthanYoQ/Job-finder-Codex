@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { load } from "cheerio";
 import { createHttpHtmlSourceFetch, defaultHttpHtmlClient, type HttpHtmlClient, type HttpHtmlRequest, type HttpHtmlResponse, type HttpHtmlSourceFetchDeps } from "./httpHtmlSourceFetch";
+import { mapWithWorkers } from "./boundedWorkers";
 import { parseSanofiDetail } from "./sanofiNativeQuality";
 import { fetchWithOfficialTimeout,currentOfficialSourceAttemptSignal } from "./officialHttpRuntimeLimits";
 import { retryableHttpTransportFailure, retryableTransportFailureFromError, type SourceTransportFailure } from "./sourceFetchFailure";
@@ -95,7 +96,9 @@ function parseChineseDetail(html:string,row:SanofiChineseRow,allowForeignHeader:
   const ownHeader=clean(titles.text())===row.title&&(header.attr("data-job-id")===undefined||header.attr("data-job-id")===row.id)&&links.toArray().every(n=>$(n).attr("data-job-id")===row.id);
   requireValue(ownHeader||allowForeignHeader);
   requireValue(text(s.description));const description=sanofiDescription(load(s.description as string).text());requireValue(description.length>0);
-  requireValue(Array.isArray(s.jobLocation)&&s.jobLocation.length>0);const countries=(s.jobLocation as unknown[]).map(v=>rec(rec(v)?.address)?.addressCountry);
+  // 部分岗位的结构化数据没有 jobLocation，此时以列表页标注的地点判断境内外，城市仍取自投递系统。
+  const listCountry=explicitlyForeignOrNonMainlandLocation(row.listLocation.replace(/^地点[:：]\s*(?:中国(?=.))?/u,""))?"中国台湾":"中国";
+  const countries=s.jobLocation===undefined?[listCountry]:Array.isArray(s.jobLocation)?s.jobLocation.map(v=>rec(rec(v)?.address)?.addressCountry):[];requireValue(countries.length>0);
   const mainland=countries.every(v=>v==="China"||v==="中国"),outside=countries.every(v=>["Taiwan","中国台湾","中国香港","Hong Kong","Macau","Macao"].includes(v as string));
   requireValue(mainland||outside,"SANOFI_CN_GEOGRAPHY_UNKNOWN");
   const tupu=`https://careersite.tupu360.com/sanofi/position/detail?exid=${reqId}`;
@@ -333,12 +336,11 @@ export function createSanofiChineseSourceFetch(deps:SanofiChineseSourceFetchDeps
       artifacts.push({id:TRACE,logicalKey:TRACE,kind:"ORACLE_RESULT",capturedAt:primary.artifacts.at(-1)!.capturedAt,body:JSON.stringify(trace),bodyRepresentation:"EXACT",extractorLocator:TRACE});
       // Settle the bounded group so every in-flight original is retained on failure.
       const rows=listRows(primary);
-      for(let offset=0;offset<rows.length;offset+=4){await Promise.allSettled(rows.slice(offset,offset+4).map(async row=>{
-        if(!row.valid||accessStopped)return;
+      await mapWithWorkers(rows,4,async row=>{currentOfficialSourceAttemptSignal()?.throwIfAborted();if(!row.valid||accessStopped)return;try{
         const a=await get(row.url,`sanofi-cn-detail-${row.id}`,"detail",row.id),detail=parseSanofiChineseMainDetail(body(a),row);
         if(detail.countryScope==="MAINLAND"&&ajingaRoute(detail)){await captureSanofiChineseAjinga(detail,capturedAt,http,a=>{artifacts.push(a);},{detailResponse:a});}
         else if(detail.countryScope==="MAINLAND"){const native=await get(detail.applyUrl,`sanofi-cn-tupu-${detail.reqId}`,detail.headerAnomaly?"native-no-redirect":"native",detail.reqId);parseSanofiChineseNative(body(native),detail);}
-      }));currentOfficialSourceAttemptSignal()?.throwIfAborted();}
+      }catch{/* 单条失败由下面的 project 隔离，不影响其他岗位。 */}});currentOfficialSourceAttemptSignal()?.throwIfAborted();
       const last=artifacts.at(-1)!.capturedAt;artifacts.push({id:ANOMALIES,logicalKey:ANOMALIES,kind:"ORACLE_RESULT",capturedAt:last,body:"{}",bodyRepresentation:"EXACT",extractorLocator:ANOMALIES});
       const projected=project(plan,primary,artifacts,true);artifacts.at(-1)!.body=JSON.stringify({schemaVersion:3,entries:projected.anomalies,decisions:projected.decisions});
       const evidence=parsePersistentSourceFetchEvidence({...primary,captureTool:SANOFI_CN_CAPTURE,artifacts,pages:projected.pages,fetchCounts:projected.counts,fetchLosses:projected.losses,...(projected.quarantines.length?{jobQuarantines:projected.quarantines}:{}),

@@ -1,3 +1,4 @@
+import { explicitlyForeignOrNonMainlandLocation } from "./officialJsonEvidence";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual as same } from "node:util";
 import { load } from "cheerio";
@@ -92,7 +93,9 @@ function parseChineseDetail(html:string,row:SanofiChineseRow,allowForeignHeader:
   const ownHeader=clean(titles.text())===row.title&&(header.attr("data-job-id")===undefined||header.attr("data-job-id")===row.id)&&links.toArray().every(n=>$(n).attr("data-job-id")===row.id);
   requireValue(ownHeader||allowForeignHeader);
   requireValue(text(s.description));const description=sanofiDescription(load(s.description as string).text());requireValue(description.length>0);
-  requireValue(Array.isArray(s.jobLocation)&&s.jobLocation.length>0);const countries=(s.jobLocation as unknown[]).map(v=>rec(rec(v)?.address)?.addressCountry);
+  // 部分岗位的结构化数据没有 jobLocation，此时以列表页标注的地点判断境内外，城市仍取自投递系统。
+  const listCountry=explicitlyForeignOrNonMainlandLocation(row.listLocation.replace(/^地点[:：]\s*(?:中国(?=.))?/u,""))?"中国台湾":"中国";
+  const countries=s.jobLocation===undefined?[listCountry]:Array.isArray(s.jobLocation)?s.jobLocation.map(v=>rec(rec(v)?.address)?.addressCountry):[];requireValue(countries.length>0);
   const mainland=countries.every(v=>v==="China"||v==="中国"),outside=countries.every(v=>["Taiwan","中国台湾","中国香港","Hong Kong","Macau","Macao"].includes(v as string));
   requireValue(mainland||outside,"SANOFI_CN_GEOGRAPHY_UNKNOWN");
   const tupu=`https://careersite.tupu360.com/sanofi/position/detail?exid=${reqId}`;
