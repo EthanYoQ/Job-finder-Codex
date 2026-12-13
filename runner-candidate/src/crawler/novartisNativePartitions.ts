@@ -238,15 +238,19 @@ export function replayNovartisNativePartitions(plan:SourceCrawlPlan,e:Persistent
       scope:"SOURCE",artifactLogicalKey:"novartis-partitions-root",extractorLocator:"novartis-native-partition-root-v1"}));
   return projected;
 }
-/** 一轮要发几十个请求，官网偶发 500 或超时时只重试当前请求，不让整轮作废。
+/** 一轮要发几十个请求，官网偶发 500、超时或只渲染出半个页面时只重试当前请求，不让整轮作废。
  * 403、429、503 表示对方要求停手或等待，不在这里重试。 */
-const REQUEST_RETRIES=2,REQUEST_RETRY_DELAY_MS=5_000;
-async function requestWithRetry(send:()=>Promise<HttpHtmlResponse>,delay:(ms:number)=>Promise<void>):Promise<HttpHtmlResponse>{
+const REQUEST_RETRY_DELAYS_MS=[5_000,15_000,30_000];
+async function requestWithRetry(send:()=>Promise<HttpHtmlResponse>,isListPage:boolean,delay:(ms:number)=>Promise<void>):Promise<HttpHtmlResponse>{
   for(let retry=0;;retry++){
-    try{const response=await send();if(retry===REQUEST_RETRIES||![500,502,504].includes(response.status))return response;}
+    const wait=REQUEST_RETRY_DELAYS_MS[retry];
+    try{const response=await send();
+      // 官网渲染超时时仍返回 200，但页面里没有职位总数和列表。
+      const halfRendered=isListPage&&response.status===200&&!/Showing\s+\d+\s+results/iu.test(load(response.body)(".view-header").text());
+      if(wait===undefined||!halfRendered&&![500,502,504].includes(response.status))return response;}
     catch(error){const failure=retryableTransportFailureFromError(error);
-      if(retry===REQUEST_RETRIES||!failure||failure.code==="OFFICIAL_REQUEST_DEFERRED"||currentOfficialSourceAttemptSignal()?.aborted)throw error;}
-    await delay(REQUEST_RETRY_DELAY_MS);
+      if(wait===undefined||!failure||failure.code==="OFFICIAL_REQUEST_DEFERRED"||currentOfficialSourceAttemptSignal()?.aborted)throw error;}
+    await delay(wait);
   }
 }
 export async function acquireNovartisNativePartitions(plan:SourceCrawlPlan,http:HttpHtmlClient,
@@ -255,7 +259,7 @@ export async function acquireNovartisNativePartitions(plan:SourceCrawlPlan,http:
   const listCache = new Map<string, NonNullable<HttpHtmlResponse["cacheDiagnostics"]>>();
   const capture=async(url:string,key:string,role:string,channelId?:string)=>{
     const captureCacheDiagnostics = role !== "novartis-partition-same-id-detail-v1";
-    let r;try{r=await requestWithRetry(()=>http({url,headers:{Accept:"text/html","User-Agent":"job-search-crawler/0.1"},...(captureCacheDiagnostics?{captureCacheDiagnostics:true}:{})}),delay);}catch(e){transportFailure=retryableTransportFailureFromError(e);throw e;}
+    let r;try{r=await requestWithRetry(()=>http({url,headers:{Accept:"text/html","User-Agent":"job-search-crawler/0.1"},...(captureCacheDiagnostics?{captureCacheDiagnostics:true}:{})}),captureCacheDiagnostics,delay);}catch(e){transportFailure=retryableTransportFailureFromError(e);throw e;}
     transportFailure=retryableHttpTransportFailure(r.status)??transportFailure;const a:SourceFetchArtifactDraft={id:key,logicalKey:key,kind:"OFFICIAL_COMPANY_PAGE",requestedUrl:sanitizeEvidenceHttpUrl(url),finalUrl:sanitizeEvidenceHttpUrl(r.finalUrl??url),httpStatus:r.status,
       contentType:r.contentType??"application/octet-stream",capturedAt:r.capturedAt??"",body:r.body,bodyRepresentation:"EXACT",extractorLocator:role,...(channelId?{channelId}:{})};
     artifacts.push(a);
