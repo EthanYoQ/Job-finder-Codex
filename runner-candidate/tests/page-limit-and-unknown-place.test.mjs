@@ -4,7 +4,8 @@ import {candidateCompanies} from '../src/data/companyRegistry.ts';
 import {buildStagedSourceCrawlPlans} from '../src/crawler/sourcePlan.ts';
 import {runSourceCrawl} from '../src/crawler/runSourceCrawl.ts';
 import {hasExactFosunMainlandGeography, mainlandDisplayCities} from '../src/crawler/fosunScopeGeography.ts';
-import {beisenDomesticRecordScopeReview, createOfficialJsonSourceFetch} from '../src/crawler/officialJsonSourceFetch.ts';
+import {createHotjobLegacySourceFetch} from '../src/crawler/hotjobLegacySourceFetch.ts';
+import {beisenDomesticRecordScopeReview, createOfficialJsonSourceFetch, isCnstaffMainlandRecord} from '../src/crawler/officialJsonSourceFetch.ts';
 import {classifyKelunLocation} from '../src/crawler/kelunMainlandScope.ts';
 
 const capturedAt = '2026-12-13T00:00:00.000Z';
@@ -57,5 +58,56 @@ test('国内招聘站的县级市和陌生中文地名保留岗位并记为城�
 test('境外、泛指和无法判断的地点仍不算国内', () => {
   for (const place of ['新加坡', '香港', '首尔', '江苏省·东京', '海外', '远程', '未披露', 'Unmapped locality']) {
     assert.equal(hasExactFosunMainlandGeography({LocNames: [place]}), false, place);
+  }
+});
+
+test('写在“中国”后面的港澳台，以及明确的海外地点，不算国内', () => {
+  for (const place of ['中国香港', '中国台湾', '中国 香港', '港澳台', '海外市场', '境外地区', '科特迪瓦']) {
+    assert.equal(hasExactFosunMainlandGeography({LocNames: [place]}), false, place);
+  }
+  for (const place of ['瑞典', '丹麦', '悉尼', '港澳台', '境外地区', '中国香港']) {
+    assert.equal(isCnstaffMainlandRecord({}, place), false, place);
+  }
+  for (const place of ['义乌市', '中国上海', '不限']) assert.equal(isCnstaffMainlandRecord({}, place), true, place);
+});
+
+test('华润岗位超过配置的 5 页时仍整家抓全，总数不实时不会一直翻页', async () => {
+  const plan = plans.find(entry => entry.source.id === 'source-cr-pharma-social');
+  for (const [declared, actual] of [[73, 73], [73, 60]]) {
+    let requests = 0;
+    const rows = Array.from({length: actual}, (_, i) => ({PostId: String(i + 1), PostName: `岗位 ${i + 1}`, WorkPlace: '上海'}));
+    const fetch = createHotjobLegacySourceFetch({now: () => new Date(capturedAt), http: async ({url, body}) => {
+      requests++;
+      const page = Number(new URLSearchParams(body).get('currentPage'));
+      return {status: 200, finalUrl: url, contentType: 'application/json', capturedAt, body: JSON.stringify({
+        data: {details: rows.slice((page - 1) * 10, page * 10), rowCount: declared, currentPage: page}, pageCount: Math.ceil(declared / 10), rowSize: 10
+      })};
+    }});
+    const result = await runSourceCrawl(plan, {fetch, isBaseline: false});
+    assert.equal(result.truth.completenessVerified, declared === actual, JSON.stringify(result.observation));
+    assert.equal(result.jobs.length, declared === actual ? 73 : 0);
+    assert(requests <= 8, `请求 ${requests} 次`);
+  }
+});
+
+test('优时比总数不实时遇到空页就停', async () => {
+  const plan = plans.find(entry => entry.source.id === 'source-ucb-china-social'), entryUrl = plan.source.officialEntryUrl;
+  const bootstrap = {widgetApiEndpoint: 'https://careers.ucb.com/widgets', country: 'global', deviceType: 'desktop', locale: 'zh_global',
+    refNum: 'UCB1GLOBAL', pageName: 'search-results', pageId: 'page17-ds'};
+  for (const [declared, actual] of [[260, 260], [60, 55]]) {
+    let requests = 0;
+    const rows = Array.from({length: actual}, (_, i) => ({jobSeqNo: `UCB${i + 1}`, reqId: String(i + 1), jobId: String(i + 1), title: `Role ${i + 1}`,
+      location: 'Shanghai, Shanghai, China', city: 'Shanghai', state: 'Shanghai', country: 'China', applyUrl: '', externalApply: false,
+      visibilityType: 'External', siteType: 'external', jobVisibility: ['external']}));
+    const fetch = createOfficialJsonSourceFetch({now: () => new Date(capturedAt), http: async ({url, body}) => {
+      requests++;
+      const entry = url === entryUrl, {from = 0, size = 50} = entry ? {} : JSON.parse(body);
+      return {status: 200, finalUrl: url, capturedAt, contentType: entry ? 'text/html' : 'application/json',
+        body: entry ? `<script>var phApp=${JSON.stringify(bootstrap)};</script>` : JSON.stringify({refineSearch: {status: 200, from, totalHits: declared,
+          data: {jobs: rows.slice(from, from + size), aggregations: [], ui_selections: {country: ['China']}}}})};
+    }});
+    const result = await runSourceCrawl(plan, {fetch, isBaseline: false});
+    assert.equal(result.truth.completenessVerified, declared === actual, JSON.stringify(result.observation));
+    assert(requests <= 8, `请求 ${requests} 次`);
   }
 });

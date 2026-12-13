@@ -4306,7 +4306,7 @@ function strictPlanUrlRules(plan: SourceCrawlPlan): StrictUrlRule[] | undefined 
     }
 
     if (plan.hotjobLegacy) {
-      const maxPages = Math.max(1, plan.hotjobLegacy.maxPages ?? 20);
+      const maxPages = pageSafetyLimit(plan.hotjobLegacy.maxPages);
       for (let page = 1; page <= maxPages; page += 1) {
         rules.push(exactEndpointRule(
           `hotjob-legacy-page-${page}`,

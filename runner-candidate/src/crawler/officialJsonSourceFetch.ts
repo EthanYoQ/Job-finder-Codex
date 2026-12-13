@@ -1,7 +1,7 @@
 import { pageSafetyLimit } from "./pageSafetyLimit";
 import {isolateRedseaJobs,redseaRawObservationId} from './redseaJobQuarantine';
 import {qiluReviewedRowGeography} from './manualChromeQiluReplay';
-import { hasExactFosunMainlandGeography, mainlandDisplayCities } from "./fosunScopeGeography";
+import { hasExactFosunMainlandGeography, mainlandDisplayCities, namesForeignPlace } from "./fosunScopeGeography";
 import { hasBiSemanticPlan, biJobId, biJobQuarantine, biRawObservationId, hasBiMainlandGeography, biDisplayCities } from "./biSemanticCompleteness";
 import { BI_API_URL, replayBiUiSemanticContract } from "./biUiSemanticContract";
 import { NOVO_NATIVE_HEADERS, novoNativeTimeoutArtifact, novoNativeTimeoutRetryArtifact } from "./novoNativeTimeout";
@@ -4468,7 +4468,9 @@ async function fetchPhenomWidgets({
     const hasNext = pageTotal !== undefined && cumulativeRaw < pageTotal;
     const atMax = pageIndex === maxPages - 1;
     const nextSignal = hasNext ? `offset:${requestedOffset + pageSize}` : null;
-    const termination: SourceFetchPageTrace["termination"] = pageTotal === undefined
+    // 官网声明的总数偏大时，后面全是空页；不停下来会一直请求到安全上限。
+    const intermediateEmpty = rawJobs.length === 0 && hasNext;
+    const termination: SourceFetchPageTrace["termination"] = pageTotal === undefined || intermediateEmpty
       ? "ABORTED"
       : hasNext
         ? atMax ? "MAX_PAGE_LIMIT" : "CONTINUE"
@@ -4480,7 +4482,7 @@ async function fetchPhenomWidgets({
       nextPageSignalBefore: pageIndex === 0 ? null : `offset:${requestedOffset}`,
       nextPageSignalAfter: nextSignal, termination
     }));
-    if (!hasNext || atMax) break;
+    if (!hasNext || intermediateEmpty || atMax) break;
   }
 
   if (partitionExpectedOfficialIds &&
@@ -7853,7 +7855,7 @@ function cnstaffRecordScope(
   const location = cnstaffGeographyScope(locationRaw);
   if (countryCoordinates.length === 0) {
     // 这是中国区招聘站：没有国家字段时，只排除明确的境外地点；没见过的地名照常收录。
-    return location === "FOREIGN" || cnstaffCanonicalScopeText(locationRaw) === undefined ? "OUT_OF_SCOPE" : "CHINA";
+    return location === "FOREIGN" || location !== "CHINA" && namesForeignPlace(locationRaw) || cnstaffCanonicalScopeText(locationRaw) === undefined ? "OUT_OF_SCOPE" : "CHINA";
   }
   const countryKinds = new Set(countryCoordinates.map(({ value }) => cnstaffCountryValueScope(value)));
   if (countryKinds.size > 1) return "AMBIGUOUS";

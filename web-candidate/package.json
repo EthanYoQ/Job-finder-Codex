@@ -11,8 +11,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "start": "tsx src/server/httpServer.ts",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "verify:clean-no-outputs": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-clean-no-outputs.ps1"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@babel/parser": "^7.29.7",

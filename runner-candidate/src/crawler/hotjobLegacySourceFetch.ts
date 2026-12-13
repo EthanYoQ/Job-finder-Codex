@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import type { SourceFetchFunction, SourceFetchResult } from "./runSourceCrawl";
 import { fetchWithOfficialTimeout } from "./officialHttpRuntimeLimits";
 import {
@@ -73,7 +74,6 @@ interface ParsedLegacyPage {
 }
 
 const DEFAULT_PAGE_SIZE = 20;
-const DEFAULT_MAX_PAGES = 20;
 
 export function createHotjobLegacySourceFetch(deps: HotjobLegacySourceFetchDeps = {}): SourceFetchFunction {
   return async (plan) => {
@@ -96,7 +96,7 @@ export function createHotjobLegacySourceFetch(deps: HotjobLegacySourceFetchDeps 
       const jobs: Array<{ sourceJobId: string; title: string; officialUrl: string; locationRaw: string }> = [];
       const seenOfficialIds = new Set<string>();
       const pageSize = normalizePageSize(plan.hotjobLegacy.pageSize);
-      const maxPages = Math.max(1, plan.hotjobLegacy.maxPages ?? DEFAULT_MAX_PAGES);
+      const maxPages = pageSafetyLimit(plan.hotjobLegacy.maxPages);
       let officialRowCount: number | undefined;
       let officialTotalPages: number | undefined;
 
@@ -235,8 +235,10 @@ export function createHotjobLegacySourceFetch(deps: HotjobLegacySourceFetchDeps 
           (parsed.totalPages !== undefined ? page < parsed.totalPages :
             parsed.rowCount !== undefined ? state.rawCount < parsed.rowCount : false);
         const isMax = page === maxPages;
+        // 总数中途变化，或还没到总数就出现空页，继续翻也拿不到完整列表。
+        const unreliable = totalChanged || hasNext && parsed.details.length === 0;
         const allValid = new Set([...state.pages.flatMap((candidate) => candidate.validJobIds), ...pageValidIds]).size;
-        const termination: SourceFetchPageTrace["termination"] = hasNext
+        const termination: SourceFetchPageTrace["termination"] = unreliable ? "ABORTED" : hasNext
           ? (isMax ? "MAX_PAGE_LIMIT" : "CONTINUE")
           : parsed.rowCount === 0 && parsed.details.length === 0 ? "EMPTY_PAGE"
             : parsed.rowCount !== undefined && parsed.rowCount === allValid ? "DECLARED_TOTAL_REACHED"
@@ -262,7 +264,7 @@ export function createHotjobLegacySourceFetch(deps: HotjobLegacySourceFetchDeps 
           anomalyCodes: [],
           capturedAt: response.capturedAt!
         });
-        if (!hasNext || isMax) break;
+        if (!hasNext || unreliable || isMax) break;
       }
 
       const declared = declaredLegacyCompleteness(state, officialRowCount, officialTotalPages);
