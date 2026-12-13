@@ -161,6 +161,8 @@ export function safeHotjobOfficialId(value: string): boolean {
 
 export function explicitlyOutsideChina(value: string): boolean {
   const normalized = value.normalize("NFKC").toLowerCase();
+  const places = normalized.split(/[\s,，;；/|、()（）·・>\-–—]+/u).filter(part => part && part !== "中国");
+  if (places.length > 0 && places.every(part => /^(?:中国)?(?:香港|澳门|台湾|港澳)/u.test(part))) return true;
   return /(?:美国|纽约|波士顿|新加坡|日本|东京|印度|德国|法国|加拿大|澳大利亚|英国|伦敦)|\b(?:united states|usa|u\.s\.|boston|new york|singapore|japan|tokyo|india|germany|france|canada|australia|united kingdom|london)\b/u.test(normalized) &&
     !/(?:中华人民共和国|中国大陆|中国|大陆|china|prc|people'?s republic of china|mainland china|上海|北京|广州|深圳|成都|杭州|南京|苏州|武汉|天津|重庆|西安|兰州)/iu.test(normalized);
 }

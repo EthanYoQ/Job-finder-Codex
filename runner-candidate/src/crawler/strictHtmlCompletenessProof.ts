@@ -549,7 +549,7 @@ const NOVARTIS_MAINLAND_ENGLISH_PROVINCES = new Set([
 ]);
 
 const NOVARTIS_NON_MAINLAND_LOCATION =
-  /(?:香港|澳门|台湾|海外|国外|美国|日本|新加坡|印度|德国|法国|加拿大|澳大利亚|英国|韩国)|\b(?:hong kong|macao|macau|taiwan|overseas|abroad|united states|usa|u\.s\.|switzerland|basel|zurich|paris|japan|tokyo|singapore|india|germany|france|canada|australia|united kingdom|london|south korea|seoul)\b/iu;
+  /(?:香港|澳门|台湾|(?<!上)海外|国外|美国|日本|新加坡|印度|德国|法国|加拿大|澳大利亚|英国|韩国)|\b(?:hong kong|macao|macau|taiwan|overseas|abroad|united states|usa|u\.s\.|switzerland|basel|zurich|paris|japan|tokyo|singapore|india|germany|france|canada|australia|united kingdom|london|south korea|seoul)\b/iu;
 
 function strictParenthesizedMainlandProvinceLocation(value: string): boolean {
   const match = /^([A-Za-z][A-Za-z .'-]{1,48})\s*\(\s*([A-Za-z][A-Za-z ]{1,30}?)(?:\s+Province)?\s*\)$/iu.exec(value);

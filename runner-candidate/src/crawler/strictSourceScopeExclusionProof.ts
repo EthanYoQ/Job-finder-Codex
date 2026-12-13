@@ -492,7 +492,7 @@ const MAINLAND_MARKER = /(?:中华人民共和国|中国大陆|中国|大陆|chi
 const EXACT_FOREIGN_COUNTRY = /^(?:united states|usa|u\.s\.?|singapore|japan|india|germany|france|canada|australia|united kingdom|u\.k\.?|south korea|republic of korea|hong kong|macau|macao|taiwan|美国|新加坡|日本|印度|德国|法国|加拿大|澳大利亚|英国|韩国|香港|澳门|台湾)$/iu;
 const EXACT_QILU_NON_MAINLAND_COUNTRY = /^(?:united states|usa|u\.s\.?|hong kong|美国|香港)$/iu;
 const EXACT_JAPAN_COUNTRY = /^(?:japan|日本)$/iu;
-const ALL_FOREIGN_TERMS = /(?:united states|usa|u\.s\.|boston|new york|san francisco|los angeles|seattle|singapore|japan|tokyo|osaka|kyoto|india|germany|france|canada|australia|united kingdom|u\.k\.|london|south korea|republic of korea|seoul|hong kong|macau|macao|taiwan|overseas|abroad|美国|纽约|波士顿|旧金山|洛杉矶|西雅图|新加坡|日本|东京|大阪|京都|印度|德国|法国|加拿大|澳大利亚|英国|伦敦|韩国|首尔|香港|澳门|台湾|海外|国外)/giu;
+const ALL_FOREIGN_TERMS = /(?:united states|usa|u\.s\.|boston|new york|san francisco|los angeles|seattle|singapore|japan|tokyo|osaka|kyoto|india|germany|france|canada|australia|united kingdom|u\.k\.|london|south korea|republic of korea|seoul|hong kong|macau|macao|taiwan|overseas|abroad|美国|纽约|波士顿|旧金山|洛杉矶|西雅图|新加坡|日本|东京|大阪|京都|印度|德国|法国|加拿大|澳大利亚|英国|伦敦|韩国|首尔|香港|澳门|台湾|(?<!上)海外|国外)/giu;
 const QILU_NON_MAINLAND_TERMS = /(?:united states|usa|u\.s\.|boston|new york|san francisco|los angeles|seattle|hong kong|美国|纽约|波士顿|旧金山|洛杉矶|西雅图|香港)/giu;
 const JAPAN_TERMS = /(?:japan|tokyo|osaka|kyoto|yokohama|nagoya|kobe|fukuoka|日本|东京|東京|大阪|京都|横滨|横浜|名古屋|神户|神戸|福冈|福岡)/giu;
 

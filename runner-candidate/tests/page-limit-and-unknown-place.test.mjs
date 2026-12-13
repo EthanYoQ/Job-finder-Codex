@@ -6,6 +6,7 @@ import {runSourceCrawl} from '../src/crawler/runSourceCrawl.ts';
 import {hasExactFosunMainlandGeography, mainlandDisplayCities} from '../src/crawler/fosunScopeGeography.ts';
 import {createHotjobLegacySourceFetch} from '../src/crawler/hotjobLegacySourceFetch.ts';
 import {beisenDomesticRecordScopeReview, createOfficialJsonSourceFetch, isCnstaffMainlandRecord} from '../src/crawler/officialJsonSourceFetch.ts';
+import {explicitlyOutsideChina} from '../src/crawler/hotjobEvidence.ts';
 import {classifyKelunLocation} from '../src/crawler/kelunMainlandScope.ts';
 
 const capturedAt = '2026-12-13T00:00:00.000Z';
@@ -68,7 +69,7 @@ test('写在“中国”后面的港澳台，以及明确的海外地点，不�
   for (const place of ['瑞典', '丹麦', '悉尼', '港澳台', '境外地区', '中国香港']) {
     assert.equal(isCnstaffMainlandRecord({}, place), false, place);
   }
-  for (const place of ['义乌市', '中国上海', '不限']) assert.equal(isCnstaffMainlandRecord({}, place), true, place);
+  for (const place of ['义乌市', '中国上海', '不限', '上海外高桥']) assert.equal(isCnstaffMainlandRecord({}, place), true, place);
 });
 
 test('华润岗位超过配置的 5 页时仍整家抓全，总数不实时不会一直翻页', async () => {
@@ -110,4 +111,9 @@ test('优时比总数不实时遇到空页就停', async () => {
     assert.equal(result.truth.completenessVerified, declared === actual, JSON.stringify(result.observation));
     assert(requests <= 8, `请求 ${requests} 次`);
   }
+});
+
+test('华润的港澳台岗位排除，含大陆城市的多地岗位保留', () => {
+  for (const place of ['香港', '中国香港', '中国-香港', '台湾台北']) assert.equal(explicitlyOutsideChina(place), true, place);
+  for (const place of ['中国', '上海', '香港/深圳', '上海外高桥', '义乌市']) assert.equal(explicitlyOutsideChina(place), false, place);
 });
