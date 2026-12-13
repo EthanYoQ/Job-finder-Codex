@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {loadDirectPlans} from '../scripts/direct-round.ts';
-import {createSanofiChineseSourceFetch,SANOFI_CN_ENTRY,replaySanofiChineseNative,bindSanofiChineseIndependentArtifact} from '../src/crawler/sanofiChineseNative.ts';
+import {createSanofiChineseSourceFetch,parseSanofiChineseMainDetail,SANOFI_CN_ENTRY,replaySanofiChineseNative,bindSanofiChineseIndependentArtifact} from '../src/crawler/sanofiChineseNative.ts';
 import {captureSanofiChineseIndependent,replaySanofiChineseIndependent,validateSanofiChineseDom,sanofiChineseIndependentFinishedAt} from '../src/crawler/sanofiChineseRenderedTraversal.ts';
 import {captureHybridDom} from '../src/crawler/local-browser/hybrid-dom.mjs';
 import {createOfficialJsonRenderedTraversalValidation,issueBGradeTraversalCertificate,verifyBGradeTraversalCertificateReceipt,SANOFI_INDEPENDENT_ORIGINAL_LOCATOR} from '../src/crawler/traversalCertificate.ts';
@@ -18,6 +18,14 @@ import {replaySanofiChineseAjinga} from '../src/crawler/sanofiChineseAjinga.ts';
 const at='2026-11-06T04:00:00.000Z',title=n=>`中文岗位${n}`,url=n=>new URL(`https://jobs.sanofi.cn/工作/role/3036/${100+n}`).href,req=n=>`R900000${n}`,apply=n=>`https://careersite.tupu360.com/sanofi/position/detail?exid=${req(n)}`;
 const detail=n=>`<meta name="job-ats-req-id" content="${req(n)}"><script type="application/ld+json">${JSON.stringify({'@type':'JobPosting',identifier:{value:req(n)},title:title(n),url:url(n),hiringOrganization:{name:'General Medicines'},description:'中文职责和要求',jobLocation:[{address:{addressCountry:'China'}}]})}</script><main id="content"><div class="job-description section7-title"><h1>${title(n)}</h1><a data-job-id="${100+n}" data-selector-name="job-apply-link" href="${apply(n)}">立即申请</a></div><div class="job-description section7-details" data-job-id="${100+n}"><div class="ats-description">中文职责和要求</div><a data-job-id="${100+n}" data-selector-name="job-apply-link" href="${apply(n)}">立即申请</a></div></main>`;
 const native=n=>`<meta name="description" content="赛诺菲（中国）投资有限公司上海分公司"><input id="positionStatus" value="PUBLISHING"><input id="positionName" value="${title(n)}"><input id="positionId" value="${String(n).padStart(24,'0')}"><input id="recruitmentType" value="SOCIALRECRUITMENT"><div class="position-extend"><span class="city">广西壮族自治区-南宁</span></div><div class="position-description">中文职责和要求</div>`;
+
+test('赛诺菲详情没有 jobLocation 时按列表页地点判断境内外',()=>{
+ const html=detail(1).replace(/,"jobLocation":\[.*?\}\}\]/u,'');
+ assert.ok(!html.includes('jobLocation'));
+ const row=listLocation=>({id:'101',title:title(1),url:url(1),listLocation});
+ assert.equal(parseSanofiChineseMainDetail(html,row('地点: 中国')).countryScope,'MAINLAND');
+ for(const place of ['地点: 台湾','地点: 中国台湾','地点: 中国香港'])assert.equal(parseSanofiChineseMainDetail(html,row(place)).countryScope,'OUTSIDE',place);
+});
 
 test('Sanofi follows the declared 28-page list through compact certification and rejects incomplete or conflicting pages',async()=>{
  // Synthetic growth boundary using the archived nested-list shape; not a current source capture.

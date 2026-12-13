@@ -23,7 +23,7 @@ export function exactBmsPostedDatePlan(plan: SourceCrawlPlan): boolean {
     entry.origin === "https://jobs.bms.com" && entry.pathname === "/careers" &&
     !entry.username && !entry.password && !entry.hash &&
     config?.kind === "eightfold-pcsx" && config.domain === "bms.com" && config.location === "china" &&
-    config.detailBaseUrl === "https://jobs.bms.com/careers/job" && config.pageSize === 10 && config.maxPages === 5 &&
+    config.detailBaseUrl === "https://jobs.bms.com/careers/job" && config.pageSize === 10 &&
     config.postedDatePolicy === BMS_POSTED_DATE_POLICY && config.cityScopePolicy === BMS_GEOGRAPHY_POLICY &&
     !plan.workday && !plan.moka && !plan.hotjob && !plan.hotjobLegacy && !plan.profileBoundSource &&
     plan.json.jobsPath === "jobs" && plan.json.defaultCategory === "其他" &&

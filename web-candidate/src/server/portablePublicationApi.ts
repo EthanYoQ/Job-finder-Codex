@@ -69,7 +69,9 @@ export function searchPortableSnapshot(request:unknown,snapshot:PortablePublicSn
     seenJobIds.add(j.id);
     return true;
   }).map(({categoryManuallyCorrected,...job})=>{
-    const cities = resolvedPublishedJobCities(job);
+    const resolved = resolvedPublishedJobCities(job);
+    // 展示与筛选共用同一套标准城市名，避免卡片显示 Shanghai 而筛选项是上海。
+    const cities = resolved.length || matchesPortableSearchCity(job, NATIONWIDE) ? resolved : publicSearchCities(job);
     const provinceOnly = cities.length ? null : confirmedProvinceOnly(job);
     let located = job;
     if (cities.length) located = { ...job, city: cities[0]!, cities };

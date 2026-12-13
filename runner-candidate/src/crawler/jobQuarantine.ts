@@ -95,11 +95,14 @@ export function sameNovartisRequisition(left:string,right:string):boolean{
   return a.origin==='https://www.novartis.com.cn'&&b.origin===a.origin&&!a.search&&!b.search&&!a.hash&&!b.hash&&!a.username&&!a.password&&!b.username&&!b.password&&id(a)!==undefined&&id(a)===id(b);
  }catch{return false;}
 }
-/** An unidentified damaged row cannot prove any previously known job disappeared. */
+const UNBOUND_HOLD_MS=3*24*60*60_000;
+/** 一行身份不明的岗位可能是任何一条旧岗，因此近几天见过的旧岗先保留；
+ * 超过保留期仍未出现在完整列表里的按下架处理，否则一条长期解析失败的岗位会让全部旧岗永不下线。 */
 export function quarantinedPriorJobKeys(evidence: PersistentSourceFetchEvidence, previous: readonly JobSnapshot[], currentKeys: ReadonlySet<string> = new Set()): Set<string> {
   const quarantines=evidence.jobQuarantines??[];
   const unbound=quarantines.some(isUnboundJobQuarantine);
-  return new Set(previous.filter(job=>unbound&&!currentKeys.has(job.dedupeKey)||quarantines.some(row=>
+  const recentlySeen=(job:JobSnapshot)=>!(Date.parse(evidence.pages[0]?.capturedAt??"")-Date.parse(job.lastSeenAt)>UNBOUND_HOLD_MS);
+  return new Set(previous.filter(job=>unbound&&!currentKeys.has(job.dedupeKey)&&recentlySeen(job)||quarantines.some(row=>
     row.sourceJobId!==undefined&&row.sourceJobId===job.record.sourceJobId||
     row.officialUrl!==undefined&&(row.officialUrl===sanitizeEvidenceHttpUrl(job.record.officialUrl)||sameNovartisRequisition(row.officialUrl,job.record.officialUrl)||
       row.sourceJobId?.startsWith('workday:sha256:')&&job.record.sourceJobId?.startsWith('workday:sha256:')&&sameWorkdayRequisition(row.officialUrl,job.record.officialUrl))

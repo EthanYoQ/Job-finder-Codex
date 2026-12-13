@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import { createHash } from "node:crypto";
 import {verifyBeisenListQuarantines,beisenRawObservationId} from './beisenJobQuarantine';
 import type { SourceCrawlPlan } from "./sourcePlan";
@@ -46,7 +47,7 @@ export function validateStrictHansohNativeWindowEvidence(
   try {
     if(evidence.jobQuarantines?.length&&!verifyBeisenListQuarantines(plan,evidence))return false;
     if (!hasStrictHansohNativeWindowPlan(plan) || evidence.supportingArtifactOnlyFailure ||
-        evidence.pages.length === 0 || evidence.pages.length > 10 ||
+        evidence.pages.length === 0 || evidence.pages.length > pageSafetyLimit() ||
         evidence.artifacts.length !== evidence.pages.length || evidence.fetchLosses.some(loss=>loss.details.code!=='JOB_QUARANTINED')) return false;
     const declaration = evidence.declaredCompleteness;
     if (declaration?.kind !== "OFFICIAL_TOTAL_COUNT" || declaration.scope !== "SOURCE" ||

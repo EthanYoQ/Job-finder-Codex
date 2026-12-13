@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import { isDeepStrictEqual } from 'node:util';
 import {quarantineCompleteList,JOB_QUARANTINE_PAGINATION,type JobQuarantine} from './jobQuarantine';
 import {isBeisenListQuarantine,verifyBeisenListQuarantines,beisenRawObservationId} from './beisenJobQuarantine';
@@ -51,7 +52,7 @@ function rows(plan:SourceCrawlPlan,evidence:PersistentSourceFetchEvidence):Array
     const body=json(artifact.body),count=body.Count;
     if(body.Code!==200||!Array.isArray(body.Data)||typeof count!=='number'||!Number.isSafeInteger(count)||count<0||total!==undefined&&total!==count)throw Error('BEISEN_DETAIL_DATE_LIST_INVALID');
     total=count;const expectedPages=Math.max(1,Math.ceil(count/size)),next=index+1<expectedPages;
-    if(evidence.pages.length!==expectedPages||expectedPages>(config.maxPages??50)||body.Data.length!==Math.min(size,count-index*size)||page.sequence!==index||page.requestedPage!==index||page.requestedPageSize!==size||page.returnedPage!==(body.PageIndex??null)||body.PageIndex!==undefined&&body.PageIndex!==index||page.declaredTotal!==count||page.nextPageSignalBefore!==(index===0?null:`page:${index}`)||page.nextPageSignalAfter!==(next?`page:${index+1}`:null)||page.termination!==(count===0?'EMPTY_PAGE':next?'CONTINUE':'NEXT_ABSENT')||page.responseFingerprintSha256!==createHash('sha256').update(artifact.body).digest('hex'))throw Error('BEISEN_DETAIL_DATE_PAGE_INVALID');
+    if(evidence.pages.length!==expectedPages||expectedPages>pageSafetyLimit(config.maxPages)||body.Data.length!==Math.min(size,count-index*size)||page.sequence!==index||page.requestedPage!==index||page.requestedPageSize!==size||page.returnedPage!==(body.PageIndex??null)||body.PageIndex!==undefined&&body.PageIndex!==index||page.declaredTotal!==count||page.nextPageSignalBefore!==(index===0?null:`page:${index}`)||page.nextPageSignalAfter!==(next?`page:${index+1}`:null)||page.termination!==(count===0?'EMPTY_PAGE':next?'CONTINUE':'NEXT_ABSENT')||page.responseFingerprintSha256!==createHash('sha256').update(artifact.body).digest('hex'))throw Error('BEISEN_DETAIL_DATE_PAGE_INVALID');
     const values=body.Data.flatMap((raw,recordIndex)=>{
       if(listQuarantines.some(q=>q.pageSequence===index&&q.recordIndex===recordIndex))return [];
       if(!raw||typeof raw!=='object'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(raw.Id)||typeof raw.JobAdName!=='string'||!Array.isArray(raw.LocNames)||!raw.LocNames.length||!raw.LocNames.every((v:unknown)=>typeof v==='string'&&v.trim())||raw.Category!=='社会招聘'||raw.CategoryId!=='1')throw Error('BEISEN_DETAIL_DATE_LIST_ROW_INVALID');

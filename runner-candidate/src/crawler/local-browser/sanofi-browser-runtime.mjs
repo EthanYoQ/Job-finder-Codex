@@ -28,6 +28,14 @@ export function createSanofiDomRuntime(cua, {failureDirectory=join(process.env.J
     await tab.playwright.addLocatorHandler('#onetrust-reject-all-handler', button => button.click());
     return { deadline };
   }
+  // 官网偶尔会丢掉翻页点击，页面一直停在上一页。下一页链接带明确页码，重复点击不会跳页。
+  async function repeatLostNextClick() {
+    if (pageNumber === 1) return;
+    await tab.playwright.evaluate(previous => {
+      const root = document.querySelector('#search-results');
+      if (root?.getAttribute('data-current-page') === previous) root.querySelector('a.next:not(.disabled)')?.click();
+    }, String(pageNumber - 1));
+  }
   async function readPage() {
     checkTime();
     try {
@@ -48,6 +56,7 @@ export function createSanofiDomRuntime(cua, {failureDirectory=join(process.env.J
         await new Promise(resolve => setTimeout(resolve, Math.max(1, Math.min(100, until - Date.now()))));
       } catch (error) {
         if (error?.name !== 'TimeoutError' && !/Timed out waiting for load|Runtime.evaluate timed out|locator.waitFor\(visible\) timed out/.test(String(error))) throw error;
+        await repeatLostNextClick();
       }
     }
     if (!captured) throw Error('SANOFI_CN_DOM_LOADING_TIMEOUT');

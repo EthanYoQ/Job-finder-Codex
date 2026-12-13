@@ -2126,6 +2126,9 @@ function parse51jobJsonp(body: string): { total: number; jobs: Record<string, un
   }
 }
 
+/** 页数由官网声明的总数决定；这里只防止接口异常时无限翻页。 */
+export const EIGHTFOLD_PAGE_SAFETY_LIMIT = 200;
+
 async function fetchEightfoldPcsx({
   plan,
   http,
@@ -2157,7 +2160,6 @@ async function fetchEightfoldPcsx({
     return failed(capturedAt, "Eightfold PCSx source configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 10));
-  const maxPages = Math.max(1, config.maxPages ?? 20);
   const artifacts: SourceFetchArtifactDraft[] = [];
   const pages: SourceFetchPageTrace[] = [];
   const counts: PersistentSourceFetchEvidence["fetchCounts"] = {
@@ -2190,7 +2192,7 @@ async function fetchEightfoldPcsx({
       }));
   };
 
-  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+  for (let pageIndex = 0; pageIndex < EIGHTFOLD_PAGE_SAFETY_LIMIT; pageIndex += 1) {
     const start = pageIndex * pageSize;
     const url = new URL(endpoint);
     url.searchParams.set("domain", config.domain);
@@ -2289,7 +2291,8 @@ async function fetchEightfoldPcsx({
       validIds.push(irreversibleOfficialJsonEvidenceId(sourceJobId));
     }
     const hasNext = counts.rawCount < total;
-    const atMax = pageIndex === maxPages - 1;
+    const atMax = pageIndex === EIGHTFOLD_PAGE_SAFETY_LIMIT - 1;
+    const stalled = hasNext && root.data.positions.length === 0;
     pages.push({
       sequence: pageIndex, artifactLogicalKey: artifact.logicalKey,
       requestedCursor: null, returnedCursor: null,
@@ -2301,10 +2304,10 @@ async function fetchEightfoldPcsx({
       nextPageSignalBefore: pageIndex === 0 ? null : `start:${start}`,
       nextPageSignalAfter: hasNext ? `start:${start + pageSize}` : null,
       responseFingerprintSha256: sha256Bytes(Buffer.from(response.body, "utf8")).sha256,
-      termination: hasNext ? (atMax ? "MAX_PAGE_LIMIT" : "CONTINUE") : "NEXT_ABSENT",
+      termination: hasNext ? (atMax ? "MAX_PAGE_LIMIT" : stalled ? "ABORTED" : "CONTINUE") : "NEXT_ABSENT",
       anomalyCodes: [], capturedAt: artifact.capturedAt
     });
-    if (!hasNext || atMax) break;
+    if (!hasNext || atMax || stalled) break;
   }
   if (losses.some(loss => loss.details.code === "BMS_GEOGRAPHY_INVALID")) {
     return fail("BMS official mainland geography validation failed");
@@ -7514,7 +7517,8 @@ function cnstaffRecordScope(
 ): CnstaffScope {
   const location = cnstaffGeographyScope(locationRaw);
   if (countryCoordinates.length === 0) {
-    return location === "CHINA" ? "CHINA" : location === "AMBIGUOUS" ? "AMBIGUOUS" : "OUT_OF_SCOPE";
+    // 这是中国区招聘站：没有国家字段时，只排除明确的境外地点；没见过的地名照常收录。
+    return location === "FOREIGN" || cnstaffCanonicalScopeText(locationRaw) === undefined ? "OUT_OF_SCOPE" : "CHINA";
   }
   const countryKinds = new Set(countryCoordinates.map(({ value }) => cnstaffCountryValueScope(value)));
   if (countryKinds.size > 1) return "AMBIGUOUS";
@@ -7525,6 +7529,10 @@ function cnstaffRecordScope(
     return "AMBIGUOUS";
   }
   return country === "CHINA" ? "CHINA" : "OUT_OF_SCOPE";
+}
+
+export function isCnstaffMainlandRecord(record: Record<string, unknown>, locationRaw: string): boolean {
+  return cnstaffRecordScope(cnstaffCountryCoordinates(record), locationRaw) === "CHINA";
 }
 
 function cnstaffCountryValueScope(value: unknown): "CHINA" | "FOREIGN" | "UNKNOWN" {
@@ -7878,7 +7886,7 @@ type BeisenRecordScopeReview = {
   mainlandLocationParts: string[];
 };
 
-function officialJsonChinaRecordScope(
+export function officialJsonChinaRecordScope(
   country: string | undefined,
   locationRaw: string,
   geographyScope?: "DOMESTIC_OFFICIAL_TENANT"

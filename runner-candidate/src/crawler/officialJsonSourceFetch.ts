@@ -1,6 +1,7 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import {isolateRedseaJobs,redseaRawObservationId} from './redseaJobQuarantine';
 import {qiluReviewedRowGeography} from './manualChromeQiluReplay';
-import { hasExactFosunMainlandGeography, mainlandDisplayCities } from "./fosunScopeGeography";
+import { hasExactFosunMainlandGeography, mainlandDisplayCities, namesForeignPlace } from "./fosunScopeGeography";
 import { hasBiSemanticPlan, biJobId, biJobQuarantine, biRawObservationId, hasBiMainlandGeography, biDisplayCities } from "./biSemanticCompleteness";
 import { BI_API_URL, replayBiUiSemanticContract } from "./biUiSemanticContract";
 import { NOVO_NATIVE_HEADERS, novoNativeTimeoutArtifact, novoNativeTimeoutRetryArtifact } from "./novoNativeTimeout";
@@ -999,7 +1000,7 @@ async function fetchSingleResponseOfficialJson({
     };
     try {
       const entry = await html(entryUrl, "novo-native-entry"), base = novoNativeDetailBase(entry.body);
-      if (!base || novoNestedResponse.total > 500) throw new Error("Novo native entry or bounded listing is unresolved");
+      if (!base || novoNestedResponse.total > 5_000) throw new Error("Novo native entry or bounded listing is unresolved");
       for (let i = 0; i < novoNestedResponse.total; i++) {
         const raw=novoNestedResponse.rawJobs[i] as Record<string,unknown>,projection=novoNestedResponse.jobs[i];
         try {
@@ -2456,6 +2457,9 @@ function parse51jobJsonp(body: string): { total: number; jobs: unknown[] } | und
   }
 }
 
+/** 页数由官网声明的总数决定；这里只防止接口异常时无限翻页。 */
+export const EIGHTFOLD_PAGE_SAFETY_LIMIT = 200;
+
 async function fetchEightfoldPcsx({
   plan,
   http,
@@ -2487,7 +2491,6 @@ async function fetchEightfoldPcsx({
     return failed(capturedAt, "Eightfold PCSx source configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 10));
-  const maxPages = Math.max(1, config.maxPages ?? 20);
   const artifacts: SourceFetchArtifactDraft[] = [];
   const pages: SourceFetchPageTrace[] = [];
   const counts: PersistentSourceFetchEvidence["fetchCounts"] = {
@@ -2520,7 +2523,7 @@ async function fetchEightfoldPcsx({
       }), transportFailure);
   };
 
-  for (let pageIndex = 0; pageIndex < maxPages; pageIndex += 1) {
+  for (let pageIndex = 0; pageIndex < EIGHTFOLD_PAGE_SAFETY_LIMIT; pageIndex += 1) {
     const start = pageIndex * pageSize;
     const url = new URL(endpoint);
     url.searchParams.set("domain", config.domain);
@@ -2616,7 +2619,8 @@ async function fetchEightfoldPcsx({
       validIds.push(irreversibleOfficialJsonEvidenceId(sourceJobId));
     }
     const hasNext = counts.rawCount < total;
-    const atMax = pageIndex === maxPages - 1;
+    const atMax = pageIndex === EIGHTFOLD_PAGE_SAFETY_LIMIT - 1;
+    const stalled = hasNext && root.data.positions.length === 0;
     pages.push({
       sequence: pageIndex, artifactLogicalKey: artifact.logicalKey,
       requestedCursor: null, returnedCursor: null,
@@ -2628,10 +2632,10 @@ async function fetchEightfoldPcsx({
       nextPageSignalBefore: pageIndex === 0 ? null : `start:${start}`,
       nextPageSignalAfter: hasNext ? `start:${start + pageSize}` : null,
       responseFingerprintSha256: sha256Bytes(Buffer.from(response.body, "utf8")).sha256,
-      termination: hasNext ? (atMax ? "MAX_PAGE_LIMIT" : "CONTINUE") : "NEXT_ABSENT",
+      termination: hasNext ? (atMax ? "MAX_PAGE_LIMIT" : stalled ? "ABORTED" : "CONTINUE") : "NEXT_ABSENT",
       anomalyCodes: [], capturedAt: artifact.capturedAt
     });
-    if (!hasNext || atMax) break;
+    if (!hasNext || atMax || stalled) break;
   }
   if (declaredTotal === undefined || !declaredArtifactKey || !declaredLocator || counts.rawCount !== declaredTotal ||
     losses.some(loss=>loss.details.code==='DUPLICATE_OFFICIAL_ID')) {
@@ -2959,7 +2963,7 @@ async function fetchCnstaff({
     return failed(capturedAt, "CNStaff official URL configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 15));
-  const maxPages = Math.max(1, config.maxPages ?? 50);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const artifacts: SourceFetchArtifactDraft[] = [];
   const pages: SourceFetchPageTrace[] = [];
   const counts: PersistentSourceFetchEvidence["fetchCounts"] = {
@@ -3283,7 +3287,7 @@ async function fetchBeisenZhiye2022({
     return failed(capturedAt, "Beisen Zhiye official URL configuration is invalid");
   }
   const pageSize = Math.max(1, Math.min(100, config.pageSize ?? 100));
-  const maxPages = Math.max(1, config.maxPages ?? 50);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const category = config.category ?? "1";
   const displayFields = config.displayFields ?? [...DEFAULT_BEISEN_ZHIYE_DISPLAY_FIELDS];
   if (config.mixedLocationPolicy === "INHERIT_MAINLAND_PARENT_FOR_SIBLING_LOCATIONS" &&
@@ -3883,7 +3887,7 @@ async function fetchPhenomWidgets({
   const seenOfficialIds = new Set<string>();
   const firstRawByOfficialId = new Map<string, { pageIndex: number; recordIndex:number; serialized: string }>();
   let pageSize = Math.max(1, Math.min(exactRocheRequestBoundOmittedOffset ? 250 : 100, config.pageSize ?? 50));
-  const maxPages = Math.max(1, config.maxPages ?? 20);
+  const maxPages = pageSafetyLimit(config.maxPages);
   const countryFilter = config.countryFilter ?? "China";
   const facetScope = validPhenomFacetScope(config.facetScope);
   if (config.facetScope && !facetScope) {
@@ -4464,7 +4468,9 @@ async function fetchPhenomWidgets({
     const hasNext = pageTotal !== undefined && cumulativeRaw < pageTotal;
     const atMax = pageIndex === maxPages - 1;
     const nextSignal = hasNext ? `offset:${requestedOffset + pageSize}` : null;
-    const termination: SourceFetchPageTrace["termination"] = pageTotal === undefined
+    // 官网声明的总数偏大时，后面全是空页；不停下来会一直请求到安全上限。
+    const intermediateEmpty = rawJobs.length === 0 && hasNext;
+    const termination: SourceFetchPageTrace["termination"] = pageTotal === undefined || intermediateEmpty
       ? "ABORTED"
       : hasNext
         ? atMax ? "MAX_PAGE_LIMIT" : "CONTINUE"
@@ -4476,7 +4482,7 @@ async function fetchPhenomWidgets({
       nextPageSignalBefore: pageIndex === 0 ? null : `offset:${requestedOffset}`,
       nextPageSignalAfter: nextSignal, termination
     }));
-    if (!hasNext || atMax) break;
+    if (!hasNext || intermediateEmpty || atMax) break;
   }
 
   if (partitionExpectedOfficialIds &&
@@ -7848,7 +7854,8 @@ function cnstaffRecordScope(
 ): CnstaffScope {
   const location = cnstaffGeographyScope(locationRaw);
   if (countryCoordinates.length === 0) {
-    return location === "CHINA" ? "CHINA" : location === "AMBIGUOUS" ? "AMBIGUOUS" : "OUT_OF_SCOPE";
+    // 这是中国区招聘站：没有国家字段时，只排除明确的境外地点；没见过的地名照常收录。
+    return location === "FOREIGN" || location !== "CHINA" && namesForeignPlace(locationRaw) || cnstaffCanonicalScopeText(locationRaw) === undefined ? "OUT_OF_SCOPE" : "CHINA";
   }
   const countryKinds = new Set(countryCoordinates.map(({ value }) => cnstaffCountryValueScope(value)));
   if (countryKinds.size > 1) return "AMBIGUOUS";
@@ -7859,6 +7866,10 @@ function cnstaffRecordScope(
     return "AMBIGUOUS";
   }
   return country === "CHINA" ? "CHINA" : "OUT_OF_SCOPE";
+}
+
+export function isCnstaffMainlandRecord(record: Record<string, unknown>, locationRaw: string): boolean {
+  return cnstaffRecordScope(cnstaffCountryCoordinates(record), locationRaw) === "CHINA";
 }
 
 function cnstaffCountryValueScope(value: unknown): "CHINA" | "FOREIGN" | "UNKNOWN" {
@@ -7963,7 +7974,7 @@ function cnstaffHasCompleteAdministrativeSuffix(suffix: string): boolean {
 
 function cnstaffHasForeignGeography(value: string): boolean {
   const normalized = value.normalize("NFKC").toLowerCase();
-  return /(?:香港|澳门|台湾|台北|海外|国外|欧洲大陆|美国|纽约|波士顿|旧金山|洛杉矶|西雅图|日本|东京|大阪|京都|新加坡|印度|德国|法国|加拿大|澳大利亚|英国|伦敦|韩国|首尔)|\b(?:hong kong|macao|macau|taiwan|taipei|overseas|abroad|european mainland|continental europe|united states|usa|u\.s\.|boston|new york|san francisco|los angeles|seattle|japan|tokyo|osaka|kyoto|singapore|india|germany|france|canada|australia|united kingdom|london|south korea|seoul)\b/u.test(normalized);
+  return /(?:香港|澳门|台湾|台北|(?<!上)海外|国外|欧洲大陆|美国|纽约|波士顿|旧金山|洛杉矶|西雅图|日本|东京|大阪|京都|新加坡|印度|德国|法国|加拿大|澳大利亚|英国|伦敦|韩国|首尔)|\b(?:hong kong|macao|macau|taiwan|taipei|overseas|abroad|european mainland|continental europe|united states|usa|u\.s\.|boston|new york|san francisco|los angeles|seattle|japan|tokyo|osaka|kyoto|singapore|india|germany|france|canada|australia|united kingdom|london|south korea|seoul)\b/u.test(normalized);
 }
 
 function cnstaffPageTrace(input: {
@@ -8220,7 +8231,7 @@ type BeisenRecordScopeReview = {
   mainlandLocationParts: string[];
 };
 
-function officialJsonChinaRecordScope(
+export function officialJsonChinaRecordScope(
   country: string | undefined,
   locationRaw: string,
   geographyScope?: "DOMESTIC_OFFICIAL_TENANT"
@@ -8435,7 +8446,7 @@ function beisenSourceBoundLocationCorrection(
 
 function beisenHasForeignMarker(value: string): boolean {
   const normalized = value.normalize("NFKC").toLowerCase();
-  return /(?:港澳台|香港|九龙|澳门|台湾|台北|高雄|国外|海外|韩国|首尔|美国|纽约|波士顿|新加坡|日本|东京|印度|德国|法国|加拿大|澳大利亚|英国|伦敦)|\b(?:hong kong|kowloon|macao|macau|taiwan|taipei|kaohsiung|south korea|seoul|overseas|abroad|united states|usa|u\.s\.|boston|new york|singapore|japan|tokyo|india|germany|france|canada|australia|united kingdom|london)\b/u.test(
+  return /(?:港澳台|香港|九龙|澳门|台湾|台北|高雄|国外|(?<!上)海外|韩国|首尔|美国|纽约|波士顿|新加坡|日本|东京|印度|德国|法国|加拿大|澳大利亚|英国|伦敦)|\b(?:hong kong|kowloon|macao|macau|taiwan|taipei|kaohsiung|south korea|seoul|overseas|abroad|united states|usa|u\.s\.|boston|new york|singapore|japan|tokyo|india|germany|france|canada|australia|united kingdom|london)\b/u.test(
     normalized
   );
 }

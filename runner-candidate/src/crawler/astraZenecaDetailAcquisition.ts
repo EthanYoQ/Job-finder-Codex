@@ -54,7 +54,10 @@ function reviewAstraZenecaList(plan:SourceCrawlPlan,evidence:PersistentSourceFet
       const isolate=()=>quarantines.push({pageSequence:pageIndex,recordIndex,validJobId:page.rawJobIds[recordIndex]!,rawLocator:`${page.artifactLogicalKey}#row:${recordIndex}`,
         ...(identity?{sourceJobId:id,officialUrl}:{}),code:'JOB_LIST_ROW_INVALID'});
       if(!identity||a.length!==1||title.length!==1||location.length!==1||!china){isolate();continue;}
-      const city=astraZenecaListCity(locationRaw),pending=!city||astraZenecaTitleDisagrees(officialTitle,[city]);
+      let city:string|undefined;
+      // 单条地点不认识或在境外，只隔离这一条，不能让整家失败。
+      try{city=astraZenecaListCity(locationRaw);}catch{isolate();continue;}
+      const pending=!city||astraZenecaTitleDisagrees(officialTitle,[city]);
       const parsed=NormalizedJobRecordSchema.safeParse({companyId:plan.company.id,sourceId:plan.source.id,sourceKind:'SOCIAL',atsKind:plan.source.atsKind,officialChineseCompanyName:plan.company.officialChineseName,officialTitle,officialUrl,listUrl:plan.source.officialEntryUrl,sourceJobId:id,locationRaw,cities:pending?[CONFIG.pendingCity]:[city],category:plan.table.defaultCategory??'其他',isBaseline,evidence:{officialEntryUrl:plan.source.officialEntryUrl,officialChainEvidenceUrl:plan.source.officialChainEvidenceUrl,capturedAt}});
       if(!parsed.success){isolate();continue;}
       accepted.push({job:parsed.data,pageSequence:pageIndex,recordIndex});

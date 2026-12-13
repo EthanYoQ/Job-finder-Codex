@@ -1,3 +1,4 @@
+import { pageSafetyLimit } from "./pageSafetyLimit";
 import {jobQuarantineLoss,INDEPENDENT_IDENTITY_UNRESOLVED,type JobQuarantine} from './jobQuarantine';
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -180,7 +181,7 @@ export async function fetchPfizerWorkdayTraversal(plan:SourceCrawlPlan,deps:Work
      return captured;
    };
   const seen=new Set<string>();let total:number|undefined,bytes=0,closed=false;
-  for(let index=0;index<20;index++){
+  for(let index=0;index<pageSafetyLimit();index++){
     currentOfficialSourceAttemptSignal()?.throwIfAborted();
     const url=PFIZER_API+'/jobs',offset=index*20,body=requestBody(offset),key=`pfizer-page-${index}`;
     const response=await listHttp({url,method:'POST',headers:{Accept:'application/json','Content-Type':'application/json',Referer:PFIZER_ENTRY},body:JSON.stringify(body)});
@@ -241,7 +242,7 @@ export async function fetchPfizerWorkdayTraversal(plan:SourceCrawlPlan,deps:Work
 /** Rebuild every raw list slot, detail, quarantine and proven exclusion before comparing output. */
 export function replayPfizerWorkdayTraversal(plan:SourceCrawlPlan,evidence:PersistentSourceFetchEvidence,output:readonly NormalizedJobRecord[],now?:Date):boolean{
  try{
-  if(!isPfizerWorkdayTraversalPlan(plan)||plan.adapterId!=='official-json'||evidence.supportingArtifactOnlyFailure||evidence.pages.length<1||evidence.pages.length>20)return false;
+  if(!isPfizerWorkdayTraversalPlan(plan)||plan.adapterId!=='official-json'||evidence.supportingArtifactOnlyFailure||evidence.pages.length<1||evidence.pages.length>pageSafetyLimit())return false;
   const map=new Map(evidence.artifacts.map(a=>[a.logicalKey,a]));if(map.size!==evidence.artifacts.length)return false;
   const first=Date.parse(map.get('pfizer-page-0')?.capturedAt??''),last=Math.max(...evidence.artifacts.map(a=>Date.parse(a.capturedAt)));
   if(!Number.isFinite(first)||!Number.isFinite(last)||last-first>3600000||evidence.artifacts.some(a=>Date.parse(a.capturedAt)<first)||now&&(last>now.getTime()||now.getTime()-first>3600000))return false;
