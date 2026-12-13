@@ -18,7 +18,7 @@ import { requiresMerckChinaQuality, exactMerckChinaQualityPlan, exactMerckChinaB
 import { NOVO_CHINA_LOCATION_POLICY, exactNovoChinaQualityPlan, replayNovoChinaRows } from "./novoChinaQuality";
 import { bmsOfficialPostedDate, exactBmsPostedDatePlan } from "./bmsOfficialPostedDate";
 import { replayBiogenListGeography } from "./biogenListGeographyGuard";
-import { projectEightfoldPcsxPosition } from "./officialJsonSourceFetch";
+import { EIGHTFOLD_PAGE_SAFETY_LIMIT, isCnstaffMainlandRecord, officialJsonChinaRecordScope, projectEightfoldPcsxPosition } from "./officialJsonSourceFetch";
 import { ucbOfficialCities, exactUcbPostedDatePlan, exactUcbPostedDateBootstrap, requiresUcbPostedDate, ucbOfficialPostedDate } from "./ucbOfficialPostedDate";
 import { isDeepStrictEqual } from "node:util";
 import { hasAstellasPdfCityPlan, replayAstellasPdfCities } from "./astellasPdfCityAcquisition";
@@ -3742,7 +3742,7 @@ function strictEightfoldDateReplay(
 ): boolean {
   const config = plan.officialJsonFetch;
   if (!strictEightfoldPlanBinding(plan) || config?.kind !== "eightfold-pcsx" ||
-    evidence.pages.length === 0 || evidence.pages.length > config.maxPages! ||
+    evidence.pages.length === 0 || evidence.pages.length > EIGHTFOLD_PAGE_SAFETY_LIMIT ||
     evidence.artifacts.length !== evidence.pages.length || evidence.fetchLosses.length > 0) return strictGateTrace(plan, "BMS_DATE_INPUT");
   const expected = new Map<string, ReturnType<typeof projectEightfoldPcsxPosition> & { officialPublishedAt: string }>();
   let total: number | undefined;
@@ -3808,7 +3808,7 @@ function strictEightfoldPageUrl(
 ): URL {
   const config = plan.officialJsonFetch;
   if (!strictEightfoldPlanBinding(plan) || !Number.isSafeInteger(pageIndex) || pageIndex < 0 ||
-    config?.kind !== "eightfold-pcsx" || pageIndex >= config.maxPages!) {
+    config?.kind !== "eightfold-pcsx" || pageIndex >= EIGHTFOLD_PAGE_SAFETY_LIMIT) {
     throw new Error("Invalid Eightfold page");
   }
   const url = new URL("/api/pcsx/search", new URL(plan.source.officialEntryUrl).origin);
@@ -4082,7 +4082,7 @@ function strictJobsynChinaRecord(value: unknown): { id: string } | undefined {
   ].filter((part): part is string => part !== undefined).join(", ");
   const country = strictGateFirstString(record, ["country_exact", "country_short_exact"]);
   if (!id || !strictGateSafeId(id) || !title || !location ||
-    !strictGateMainlandScope(country, location)) return undefined;
+    officialJsonChinaRecordScope(country, location) !== "CHINA") return undefined;
   return { id };
 }
 
@@ -4091,16 +4091,10 @@ function strictCnstaffChinaRecord(value: unknown): { officialId: string; detailI
   if (!record) return undefined;
   const officialId = strictGateFirstString(record, ["job_publish_id", "job_id"]);
   const detailId = strictGateFirstString(record, ["job_id"]) ?? officialId;
-  const title = strictGateFirstString(record, ["job_name_show", "job_name"]);
-  const location = strictGateFirstString(record, ["job_address_name", "job_workplace"]);
+  const title = strictNonblankText(record.job_name_show) ?? strictNonblankText(record.job_name);
+  const location = strictNonblankText(record.job_address_name) ?? strictNonblankText(record.job_workplace);
   if (!officialId || !detailId || !strictGateSafeId(officialId) || !strictGateSafeId(detailId) ||
-    !title || !location) return undefined;
-  const countryFields = ["Country", "country", "job_country", "job_country_name", "country_name"]
-    .filter((field) => Object.prototype.hasOwnProperty.call(record, field));
-  const countries = countryFields.map((field) => strictGateString(record[field]));
-  if (countries.some((country) => country === undefined) ||
-    !strictGateMainlandScope(countries.length > 0 ? countries[0] : undefined, location) ||
-    countries.some((country) => !strictGateExactMainlandCountry(country!))) return undefined;
+    !title || !location || !isCnstaffMainlandRecord(record, location)) return undefined;
   return { officialId, detailId };
 }
 
@@ -4125,33 +4119,6 @@ function strictAdapterNormalizedString(value: string | undefined): string | unde
 function strictGateSafeId(value: string): boolean {
   return /^[A-Za-z0-9._-]{1,128}$/u.test(value) && value !== "." && value !== "..";
 }
-
-function strictGateMainlandScope(country: string | undefined, location: string): boolean {
-  const decoded = strictGateDecodedLocation(location);
-  if (!decoded || STRICT_GATE_FOREIGN_LOCATION.test(decoded)) return false;
-  if (country !== undefined && !strictGateExactMainlandCountry(country)) return false;
-  return country !== undefined || STRICT_GATE_MAINLAND_LOCATION.test(decoded);
-}
-
-function strictGateDecodedLocation(value: string): string | undefined {
-  let decoded = value.normalize("NFKC");
-  for (let round = 0; round < 2; round += 1) {
-    if (!/%[0-9a-f]{2}/iu.test(decoded)) break;
-    try { decoded = decodeURIComponent(decoded).normalize("NFKC"); }
-    catch { return undefined; }
-  }
-  return /%/u.test(decoded) ? undefined : decoded;
-}
-
-function strictGateExactMainlandCountry(value: string): boolean {
-  return /^(?:China|PRC|Mainland China|China Mainland|People'?s Republic of China|中国|中国大陆|中华人民共和国)$/iu
-    .test(value.normalize("NFKC").trim());
-}
-
-const STRICT_GATE_FOREIGN_LOCATION =
-  /(?:香港|澳门|台湾|台北|海外|国外|美国|纽约|波士顿|西雅图|日本|东京|大阪|新加坡|印度|德国|法国|加拿大|澳大利亚|英国|伦敦|韩国|首尔)|\b(?:hong kong|macao|macau|taiwan|taipei|overseas|abroad|united states|usa|u\.s\.|boston|new york|seattle|japan|tokyo|osaka|singapore|india|germany|france|canada|australia|united kingdom|london|south korea|seoul)\b/iu;
-const STRICT_GATE_MAINLAND_LOCATION =
-  /(?:中华人民共和国|中国大陆|大陆地区|中国|全国|北京|天津|上海|重庆|河北|山西|辽宁|吉林|黑龙江|江苏|浙江|安徽|福建|江西|山东|河南|湖北|湖南|广东|海南|四川|贵州|云南|陕西|甘肃|青海|内蒙古|广西|西藏|宁夏|新疆|石家庄|太原|沈阳|大连|长春|哈尔滨|南京|无锡|苏州|扬州|杭州|宁波|温州|台州|合肥|福州|厦门|南昌|济南|青岛|烟台|潍坊|临沂|郑州|开封|平顶山|新乡|武汉|长沙|淮南|淮安|广州|佛山|深圳|珠海|中山|茂名|南宁|海口|成都|贵阳|昆明|拉萨|西安|兰州|西宁|银川|乌鲁木齐)|\b(?:china|prc|mainland china|china mainland|people'?s republic of china)\b/iu;
 
 function strictArtifactUrlBinding(
   rules: readonly StrictUrlRule[],
@@ -4345,7 +4312,7 @@ function strictPlanUrlRules(plan: SourceCrawlPlan): StrictUrlRule[] | undefined 
     }
     if (strategy?.kind === "eightfold-pcsx") {
       if (!strictEightfoldPlanBinding(plan)) return undefined;
-      for (let pageIndex = 0; pageIndex < strategy.maxPages!; pageIndex += 1) {
+      for (let pageIndex = 0; pageIndex < EIGHTFOLD_PAGE_SAFETY_LIMIT; pageIndex += 1) {
         rules.push(exactEndpointRule(
           `eightfold-page-${pageIndex}`,
           strictEightfoldPageUrl(plan, pageIndex),
