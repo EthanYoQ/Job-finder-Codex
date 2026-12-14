@@ -137,8 +137,18 @@ export function assertWorkdayAvailable(url: string): void {
   if (host) assertAvailable(scope, host, Date.now());
 }
 
-function hostSpacingMs(scope: Scope, host: string): number {
-  const tenantFloor = WORKDAY_TENANT_MIN_SPACING_MS[host];
+function tenantApiFloor(url: string, host: string): number | undefined {
+  const floor = WORKDAY_TENANT_MIN_SPACING_MS[host];
+  if (floor === undefined) return undefined;
+  // Only the CXS data API pays the tenant floor. Rendered-page steps (entry
+  // navigation, page advance clicks on /en-US/PfizerCareers) keep family pacing;
+  // they carry no request volume of their own and slowing them only delays the
+  // failure fast-path during a burst challenge.
+  return new URL(url).pathname.startsWith("/wday/cxs/") ? floor : undefined;
+}
+
+function hostSpacingMs(scope: Scope, host: string, url: string): number {
+  const tenantFloor = tenantApiFloor(url, host);
   if (tenantFloor === undefined) return nextSpacingMs(scope);
   // Tenant floor replaces the family range; keep a 20% jitter so the fixed floor
   // does not become a mechanical metronome.
@@ -157,7 +167,7 @@ export async function waitForWorkdayRequest(url: string, signal?: AbortSignal): 
     const monoNow = performance.now();
     const waitMs = scope.nextRequestAt - monoNow;
     if (waitMs <= 0) {
-      scope.nextRequestAt = monoNow + hostSpacingMs(scope, host);
+      scope.nextRequestAt = monoNow + hostSpacingMs(scope, host, url);
       return;
     }
     await sleep(Math.ceil(waitMs), undefined, { signal }).catch(error => {
