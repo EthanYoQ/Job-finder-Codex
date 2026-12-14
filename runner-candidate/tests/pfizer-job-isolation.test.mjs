@@ -120,8 +120,17 @@ test('Pfizer complete traversal isolates malformed jobs, short real descriptions
   };
   const fetched=await fetchPfizerWorkdayTraversal(plan,{http:transport,detailHttp:transport,now:()=>new Date(at)});let result=await runSourceCrawl(plan,{fetch:async()=>fetched,isBaseline:false});
   if(['duplicate','missing-page'].includes(mode)){assert.equal(fetched.ok,false,mode);assert.equal(calls.some(c=>c.method==='GET'),false);continue;}
+  // A mid-sweep 429 fails the whole round as a retryable transport failure; partial quarantine
+  // cannot verify against the audited later-zero reconciliation, so nothing is published.
+  if(mode==='detail-429'){
+   assert.equal(fetched.ok,false,mode);
+   assert.deepEqual(fetched.transportFailure,{code:'OFFICIAL_HTTP_429',retryable:true},mode);
+   assert.equal(result.truth.completenessVerified,false,mode);
+   assert.equal(calls.some(c=>c.url.endsWith('_1234569')),false);
+   continue;
+  }
   assert.equal(result.truth.completenessVerified,true,`${mode}: ${JSON.stringify(result.observation)}`);
-  const good=['good','extra-bullet','independent-detail','independent-unbound'].includes(mode)?3:mode==='two-unbound'||mode==='detail-429'?1:2;assert.equal(result.jobs.length,good,mode);
+  const good=['good','extra-bullet','independent-detail','independent-unbound'].includes(mode)?3:mode==='two-unbound'?1:2;assert.equal(result.jobs.length,good,mode);
   assert.equal(replayPfizerWorkdayTraversal(plan,result.fetchEvidence,result.jobs),true,mode);
   if(mode==='detail-429')assert.equal(calls.some(c=>c.url.endsWith('_1234569')),false);
   if(mode!=='detail-429'){
