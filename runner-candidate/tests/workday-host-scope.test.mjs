@@ -12,6 +12,10 @@ import { CSL_MAINLAND_POLICY } from "../src/crawler/workdayMainlandQuality.ts";
 import { withSourceTransportObservation } from "../src/crawler/sourceTransportObservation.ts";
 import { fetchWithOfficialTimeout } from "../src/crawler/officialHttpRuntimeLimits.ts";
 
+// This suite drives the default Workday clients against a mocked global fetch;
+// the curl-based challenge transport for biibhr.wd3 would bypass that seam.
+process.env.JOBFINDER_WORKDAY_CHALLENGE_TRANSPORT = "off";
+
 const plans = buildStagedSourceCrawlPlans(candidateCompanies);
 const baseCsl = plans.find(plan => plan.source.id === "source-csl-china-social");
 const independentPlan = plans.find(plan => plan.source.id === "source-biogen-china-social");

@@ -88,6 +88,16 @@ function defaultEgressTargetFactory(proxyUrl: string): OfficialEgressFetchTarget
   };
 }
 
+/** Proxy origin to use for the given target URL, or undefined when the target is not proxied. */
+export function officialEgressProxyProxyUrl(
+  targetUrl: string,
+  env: RuntimeEnv = process.env
+): string | undefined {
+  const proxy = parseProxyEndpoint(env);
+  if (!proxy || !matchesOfficialEgressProxyHost(targetUrl, env)) return undefined;
+  return proxy.origin;
+}
+
 export function officialEgressFetchTarget(
   targetUrl: string,
   env: RuntimeEnv = process.env,

@@ -17,6 +17,7 @@ import { PFIZER_OFFICIAL_LOCALITIES } from "./pfizerOfficialLocalities";
 import { CITY_PENDING } from "../domain/jobLocation";
 import { parseOfficialRetryAfter, retryableHttpTransportFailure, retryableTransportFailureFromError, safeSourceTransportFailureReason } from "./sourceFetchFailure";
 import { isWorkdayCooldownError, workdayRetryAfterHeader } from "./workdayRequestPolicy";
+import { executeWorkdayChallengeTransportRequest, isWorkdayChallengeTransportUrl, workdayChallengeTransportEnabled } from "./workdayChallengeTransport";
 export const PFIZER_TRAVERSAL_POLICY = "PFIZER_COUNTRY_DETAIL_COMPLETE_TRAVERSAL_V1";
 export const PFIZER_ENTRY = "https://pfizer.wd1.myworkdayjobs.com/PfizerCareers";
 export const PFIZER_API = "https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers";
@@ -115,6 +116,9 @@ async function http(request: {
     headers: Record<string, string>;
     body?: string;
 }): Promise<WorkdayHttpResponse> {
+    if (isWorkdayChallengeTransportUrl(request.url) && workdayChallengeTransportEnabled()) {
+        return executeWorkdayChallengeTransportRequest(request);
+    }
     const response = await fetchWithOfficialTimeout(request.url, { method: request.method, headers: { ...request.headers, "User-Agent": "job-search-crawler/0.1" }, ...(request.body ? { body: request.body } : {}) });
     const retryAfter = parseOfficialRetryAfter(workdayRetryAfterHeader(response), Date.now());
     return { status: response.status, body: await response.text(), finalUrl: response.url, contentType: response.headers.get("content-type") ?? "", capturedAt: new Date().toISOString(),
