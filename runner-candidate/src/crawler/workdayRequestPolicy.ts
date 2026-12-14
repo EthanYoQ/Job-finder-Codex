@@ -31,6 +31,12 @@ export function withWorkdayTransportObservation<T>(
 const effectiveRetryHeaders = new WeakMap<Response, string>();
 const defaultMinSpacingMs = 2_200;
 const defaultMaxSpacingMs = 3_200;
+/** Tenant-level L7 budget is tighter than the family default. Measured 2026-12-14: pfizer.wd1
+ * challenges after ~24 requests/minute from one egress IP while jj.wd5 tolerates far more.
+ * A 5s floor keeps this host at or below 12 requests/minute on the shared cursor. */
+export const WORKDAY_TENANT_MIN_SPACING_MS: Readonly<Record<string, number>> = Object.freeze({
+  "pfizer.wd1.myworkdayjobs.com": 5_000
+});
 const challengeCooldownStepsMs = [5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000] as const;
 const plainRateLimitCooldownMs = 60_000;
 const maxStaleHostRetentionMs = 6 * 3600_000;
@@ -131,6 +137,15 @@ export function assertWorkdayAvailable(url: string): void {
   if (host) assertAvailable(scope, host, Date.now());
 }
 
+function hostSpacingMs(scope: Scope, host: string): number {
+  const tenantFloor = WORKDAY_TENANT_MIN_SPACING_MS[host];
+  if (tenantFloor === undefined) return nextSpacingMs(scope);
+  // Tenant floor replaces the family range; keep a 20% jitter so the fixed floor
+  // does not become a mechanical metronome.
+  const floor = Math.max(tenantFloor, scope.minSpacingMs);
+  return floor + randomInt(0, Math.floor(floor / 5) + 1);
+}
+
 export async function waitForWorkdayRequest(url: string, signal?: AbortSignal): Promise<void> {
   const scope = scopes.getStore();
   if (!scope) return;
@@ -142,7 +157,7 @@ export async function waitForWorkdayRequest(url: string, signal?: AbortSignal): 
     const monoNow = performance.now();
     const waitMs = scope.nextRequestAt - monoNow;
     if (waitMs <= 0) {
-      scope.nextRequestAt = monoNow + nextSpacingMs(scope);
+      scope.nextRequestAt = monoNow + hostSpacingMs(scope, host);
       return;
     }
     await sleep(Math.ceil(waitMs), undefined, { signal }).catch(error => {
