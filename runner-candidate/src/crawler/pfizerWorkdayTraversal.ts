@@ -223,7 +223,12 @@ export async function fetchPfizerWorkdayTraversal(plan:SourceCrawlPlan,deps:Work
      }
   }
   const projected=projectSlots(pages,artifacts),terminal=artifacts.find(a=>a.logicalKey==='pfizer-terminal')!;
-   if(detailAccessFailure && projected.jobs.length===0){
+   // Any 429/403 during the detail sweep means the round did not finish its traversal.
+   // Cloudflare penalizes mid-round bursts and the traversal's later-zero pagination
+   // reconciliation only admits audited India-scope exclusions, so partially
+   // quarantined details cannot verify. Fail the round as a transport failure;
+   // the scheduled retry (next round) re-captures everything.
+   if(detailAccessFailure){
      failedHttp=detailAccessFailure;
      throw Error('Pfizer Workday details are access restricted');
    }
