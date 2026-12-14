@@ -335,7 +335,12 @@ export const JNJ_AUDITED_FOREIGN_DESCRIPTOR_ALIASES = [
   "Pittsburgh, Pennsylvania, United States of America",
   "Trenton, New Jersey, United States of America",
   "Uşak",
-  "Lancaster, Pennsylvania, United States of America"
+  "Lancaster, Pennsylvania, United States of America",
+  "Baja California Sur (Any City)",
+  "British Columbia (Any City)",
+  "Ontario (Any City)",
+  "Quebec (Any City)",
+  "Bursa"
 ] as const;
 export const GILEAD_AUDITED_FOREIGN_DESCRIPTOR_ALIASES = [
   "Czech Republic - Prague",
