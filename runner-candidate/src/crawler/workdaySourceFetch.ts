@@ -8,6 +8,7 @@ import { exactWorkdayMainlandQualityPlan, requiresWorkdayMainlandQuality, parseW
 import type { SourceFetchFunction, SourceFetchResult } from "./runSourceCrawl";
 import { BIOGEN_SOURCE_ID, biogenListCities, biogenListEvidenceComplete, requiresBiogenListGeography, exactBiogenListGeographyPlan } from "./biogenListGeographyGuard";
 import { currentOfficialSourceAttemptSignal, fetchWithOfficialTimeout } from "./officialHttpRuntimeLimits";
+import { executeWorkdayChallengeTransportRequest, isWorkdayChallengeTransportUrl, workdayChallengeTransportEnabled } from "./workdayChallengeTransport";
 import { deriveCanonicalPaginationEvidence, evaluatePaginationEvidence } from "./paginationEvidence";
 import {
   parsePersistentSourceFetchEvidence,
@@ -1702,6 +1703,9 @@ function failed(
 async function defaultWorkdayHttpClient(
   request: WorkdayHttpRequest
 ): Promise<WorkdayHttpResponse> {
+  if (isWorkdayChallengeTransportUrl(request.url) && workdayChallengeTransportEnabled()) {
+    return executeWorkdayChallengeTransportRequest(request);
+  }
   const response = await fetchWithOfficialTimeout(request.url, {
     method: request.method,
     headers: request.headers,
@@ -1713,6 +1717,9 @@ async function defaultWorkdayHttpClient(
 async function defaultWorkdayDetailHttpClient(
   request: WorkdayDetailHttpRequest
 ): Promise<WorkdayHttpResponse> {
+  if (isWorkdayChallengeTransportUrl(request.url) && workdayChallengeTransportEnabled()) {
+    return executeWorkdayChallengeTransportRequest(request);
+  }
   const response = await fetchWithOfficialTimeout(request.url, {
     method: request.method,
     headers: request.headers

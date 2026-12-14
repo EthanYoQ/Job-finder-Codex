@@ -6,6 +6,7 @@ import type { WorkdaySourceFetchDeps, WorkdayHttpResponse } from "./workdaySourc
 import type { NormalizedJobRecord } from "./normalizedJob";
 import { officialJsonAdapter } from "./adapters/officialJson";
 import { fetchWithOfficialTimeout, currentOfficialSourceAttemptSignal } from "./officialHttpRuntimeLimits";
+import { executeWorkdayChallengeTransportRequest, isWorkdayChallengeTransportUrl, workdayChallengeTransportEnabled } from "./workdayChallengeTransport";
 import { hasUniqueJsonObjectKeys } from "./strictJsonObjectKeys";
 import { irreversibleOfficialJsonEvidenceId, officialJsonNetworkArtifact } from "./officialJsonEvidence";
 import { deriveCanonicalPaginationEvidence, evaluatePaginationEvidence } from "./paginationEvidence";
@@ -94,6 +95,9 @@ async function http(request: {
     headers: Record<string, string>;
     body?: string;
 }): Promise<WorkdayHttpResponse> {
+    if (isWorkdayChallengeTransportUrl(request.url) && workdayChallengeTransportEnabled()) {
+        return executeWorkdayChallengeTransportRequest(request);
+    }
     const response = await fetchWithOfficialTimeout(request.url, { method: request.method, headers: { ...request.headers, "User-Agent": "job-search-crawler/0.1" }, ...(request.body ? { body: request.body } : {}) });
     return { status: response.status, body: await response.text(), finalUrl: response.url, contentType: response.headers.get("content-type") ?? "", capturedAt: new Date().toISOString() };
 }
