@@ -12,7 +12,11 @@ export const DEFAULT_OFFICIAL_EGRESS_PROXY_HOSTS = Object.freeze([
   "daiichisankyo.cnstaff.com",
   "www.qilu-pharma.com",
   "jobs.sanofi.cn",
-  "pfizer.wd1.myworkdayjobs.com",
+  // pfizer.wd1 removed 2026-12-14: the publisher egress IP accumulated a Cloudflare
+  // volume penalty there across a day of diagnostics (it saw every Pfizer request since
+  // the tenant was moved behind the proxy). jj.wd5 has always run fine direct from the
+  // collector; the 2026-12-14 21:08 probe confirmed the direct path returns 200 fresh.
+  // The tenant now uses the collector's own egress IP behind the curl transport.
   "biibhr.wd3.myworkdayjobs.com",
   ".myworkdaycdn.com",
   "www.myworkday.com"

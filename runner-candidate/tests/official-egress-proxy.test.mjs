@@ -27,7 +27,9 @@ test("matchesOfficialEgressProxyHost routes only allowlisted China/rate-limited 
   assert.equal(matchesOfficialEgressProxyHost("https://daiichisankyo.cnstaff.com/recruit", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.qilu-pharma.com/JobPosting_list.html", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://jobs.sanofi.cn/foo", env), true);
-  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), true);
+  // pfizer.wd1 was moved off the proxy on 2026-12-14 (publisher egress accumulated a
+  // Cloudflare volume penalty there; it now runs direct from the collector like jj.wd5).
+  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), false);
   assert.equal(matchesOfficialEgressProxyHost("https://biibhr.wd3.myworkdayjobs.com/wday/cxs/biibhr/external/jobs", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://cdn.myworkdaycdn.com/app.js", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.myworkday.com/", env), true);
