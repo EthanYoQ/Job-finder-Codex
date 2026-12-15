@@ -234,9 +234,8 @@ const VERIFIED_DETAIL_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
   "source-merck-china-social|https://careers.emdgroup.com/us/en/job/305134": ["无锡"],
   // Native detail R543371, captured 2026-11-13, confirms CHN - Hangzhou.
   "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Hangzhou/Sr-District-Manager_R543371/apply": ["杭州"],
-  // 2026-12-15 核对：列表、坐标和岗位链接一致，正文没有写其他工作城市；南京另经官网详情确认。
+  // 2026-12-15 核对官网详情：发布地点 location 写南京，jobRequisitionLocation 写 CHN - Chengdu。以发布地点为准。
   "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Jiangsu---Nanjing-Nanking/Asso-Pharmaceutical-Information-Manager_R543609/apply": ["南京"],
-  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Liaoning---Shenyang/Pharmaceutical-Information-Specialist_R543077/apply": ["沈阳"],
   // 与已核对的 R-256027 是同一个官网地点 China - Longnan。
   "source-amgen-china-social|https://amgen.wd1.myworkdayjobs.com/Careers/job/China---Longnan/Sr-Biopharmaceutical-Rep-Combo-Longnan_R-263792": ["陇南"]
 };

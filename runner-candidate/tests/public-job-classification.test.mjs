@@ -701,12 +701,13 @@ test("按官网证据逐条核对的岗位显示真实城市，同地点的其�
     ["takeda", "Remote", "https://jobs.takeda.com/job/fuyang/mcr-obu-nin-fuyang/1113/104289873824", "阜阳"],
     ["takeda", "Remote", "https://jobs.takeda.com/job/taizhou/mcr-obu-nin-taizhou/1113/104489014256", "台州"],
     ["organon", "Nanjing (Nanking), Jiangsu, China", `${organon}CHN---Jiangsu---Nanjing-Nanking/Asso-Pharmaceutical-Information-Manager_R543609/apply`, "南京"],
-    ["organon", "Shenyang, Liaoning, China", `${organon}CHN---Liaoning---Shenyang/Pharmaceutical-Information-Specialist_R543077/apply`, "沈阳"],
     ["amgen", "China - Longnan", `${amgen}China---Longnan/Sr-Biopharmaceutical-Rep-Combo-Longnan_R-263792`, "陇南"]
   ]) {
     assert.deepEqual(cities(`source-${source}-china-social`, raw, url), [city], url);
     assert.deepEqual(cities(`source-${source}-china-social`, raw, `${url}-other`), [], `${url}-other`);
   }
+  // 列表写沈阳，workLocation 和办公地址写成都，官网详情打不开，没有证据定城市。
+  assert.deepEqual(cities("source-organon-china-social", "Shenyang, Liaoning, China", `${organon}CHN---Liaoning---Shenyang/Pharmaceutical-Information-Specialist_R543077/apply`), []);
   // 抓取侧因标题、正文或申请单矛盾标的待核，展示侧看不到原因，不能凭列表地点翻案。
   assert.deepEqual(cities("source-organon-china-social", "Wuhan, Hubei, China", `${organon}CHN---Hubei---Wuhan/District-Manager_R999999/apply`, "District Manager - Shanghai"), []);
   assert.deepEqual(cities("source-amgen-china-social", "China - Wuhan", `${amgen}China---Wuhan/x_R-1`, "Shanghai Medical Advisor"), []);
