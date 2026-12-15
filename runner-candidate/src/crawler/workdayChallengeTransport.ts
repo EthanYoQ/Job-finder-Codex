@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { currentOfficialSourceAttemptSignal, officialHttpTimeoutMs } from "./officialHttpRuntimeLimits";
-import { isWorkdayChallengeHtml, recordWorkdayAccessResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
+import { isWorkdayChallengeHtml, noteWorkdaySuccess, recordWorkdayAccessResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
 import { recordOfficialHttpResponse } from "./sourceTransportObservation";
 import { parseOfficialRetryAfter } from "./officialRetryAfter";
 import { officialEgressProxyProxyUrl } from "./officialEgressProxy";
@@ -192,6 +192,7 @@ export async function executeWorkdayChallengeTransportRequest(
     const { outcome } = await runCurl(invocation, signal);
     const body = await readFile(bodyFilePath, "utf8");
     recordOfficialHttpResponse(outcome.status, outcome.retryAfter || null);
+    if (outcome.status >= 200 && outcome.status < 400) noteWorkdaySuccess(request.url);
     if (outcome.status === 403 || outcome.status === 429) {
       const headers = new Headers();
       if (outcome.retryAfter) headers.set("retry-after", outcome.retryAfter);

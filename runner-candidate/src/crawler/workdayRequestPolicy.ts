@@ -199,9 +199,12 @@ export function recordWorkdayAccessResponse(url: string, status: number, headers
   // still enforced by assertAvailable until their recorded deadline expires.
   const previous = cooldowns.hosts[host];
   const priorHits = previous?.hits ?? (previous && previous.until > now ? 1 : 0);
+  // A plain (non-challenge) rate-limit 429 never borrows challenge steps: plain 429s
+  // write no hits at all, so an inherited ladder cannot silently extend a 60-second
+  // deferral into the next 20/30-minute step later. Challenges keep their ladder.
   const hits = challenge
     ? (previous && previous.until > now ? Math.max(priorHits, 1) : priorHits + 1)
-    : (previous?.hits ?? 0);
+    : 0;
   const baseDelayMs = challenge
     ? challengeCooldownStepsMs[Math.min(Math.max(hits - 1, 0), challengeCooldownStepsMs.length - 1)]!
     : plainRateLimitCooldownMs;
@@ -219,6 +222,25 @@ export function recordWorkdayAccessResponse(url: string, status: number, headers
 
 export function workdayRetryAfterHeader(response: Response): string | null {
   return effectiveRetryHeaders.get(response) ?? response.headers.get("retry-after");
+}
+
+/** Curl and other non-Node transports never pass through observeWorkdayResponse, so an
+ * expired challenge ladder would otherwise survive indefinitely: the next challenge
+ * then re-enters at the old step (30 minutes) instead of the first (5). A success on
+ * the host proves the restriction ended, matching the Node path which drops expired
+ * host cooldowns on 2xx. */
+export function noteWorkdaySuccess(url: string): void {
+  const scope = scopes.getStore();
+  if (!scope) return;
+  const host = workdayHost(url);
+  if (!host) return;
+  const now = Date.now();
+  const cooldowns = loadCooldowns(scope, now);
+  const existing = cooldowns.hosts[host];
+  if (existing && !activeCooldown(existing, now)) {
+    delete cooldowns.hosts[host];
+    saveCooldowns(scope, cooldowns);
+  }
 }
 
 export async function observeWorkdayResponse(url: string, response: Response, signal: AbortSignal): Promise<void> {

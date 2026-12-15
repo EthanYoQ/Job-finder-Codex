@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { fetchWithOfficialTimeout } from "../src/crawler/officialHttpRuntimeLimits.ts";
-import { assertWorkdayAvailable, observeWorkdayResponse, recordWorkdayAccessResponse, withWorkdayRequestPolicy,
+import { assertWorkdayAvailable, noteWorkdaySuccess, observeWorkdayResponse, recordWorkdayAccessResponse, withWorkdayRequestPolicy,
   workdayRetryAfterHeader } from "../src/crawler/workdayRequestPolicy.ts";
 import { withSourceTransportObservation, retryableTransportFailureFromError,
   safeSourceTransportFailureReason } from "../src/crawler/sourceFetchFailure.ts";
@@ -263,4 +264,54 @@ test("active legacy family deadlines survive restarts and new host observations 
       error.code === "WORKDAY_COOLDOWN" && error.status === 403 && error.retryAfterMs === 4_800_000);
   });
   assert.equal(requests, 1);
+});
+
+test('an expired challenge ladder never re-enters at its old step on the curl path', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'workday-policy-curl-'));
+  try {
+    const file = join(directory, 'workday-cooldown.json');
+    const pfizer = 'https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs';
+    const host = 'pfizer.wd1.myworkdayjobs.com';
+    // Round A: a challenge ladder is written with hits = 3 (20-minute step).
+    await withWorkdayRequestPolicy(directory, async () => {
+      recordWorkdayAccessResponse(pfizer, 403, new Headers({ 'cf-mitigated': 'challenge' }));
+      recordWorkdayAccessResponse(pfizer, 403, new Headers({ 'cf-mitigated': 'challenge' }));
+      recordWorkdayAccessResponse(pfizer, 403, new Headers({ 'cf-mitigated': 'challenge' }));
+      const saved = JSON.parse(readFileSync(file, 'utf8'));
+      assert.equal(saved.hosts[host].hits, 1);
+      assert.ok(saved.hosts[host].until - Date.now() > 4 * 60_000);
+    });
+    // The 5-minute window passes. Only curl requests reached the tenant since, so
+    // observeWorkdayResponse never dropped the ladder; simulate that expiry on disk.
+    {
+      const aged = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ hosts: { [host]: { ...aged.hosts[host], until: Date.now() - 1, hits: 4 } } }) + '\n');
+    }
+    // Round B (fresh scope): a plain non-challenge 429 must not borrow the 30-minute
+    // step from the expired ladder; the deferral stays at 60 seconds with no hits.
+    await withWorkdayRequestPolicy(directory, async () => {
+      recordWorkdayAccessResponse(pfizer, 429, new Headers({}));
+      const savedB = JSON.parse(readFileSync(file, 'utf8'));
+      assert.equal(savedB.hosts[host].hits, undefined);
+      assert.ok(savedB.hosts[host].until - Date.now() <= 61_000);
+      // A curl success inside the same scope keeps the active deferral (Node parity),
+      // and noteWorkdaySuccess is importable for the transport to call.
+      noteWorkdaySuccess(pfizer);
+      assert.equal(JSON.parse(readFileSync(file, 'utf8')).hosts[host].status, 429);
+    });
+    // The 60-second deferral expires; a later curl success in a fresh scope drops the
+    // host entry entirely so a future challenge restarts from step one.
+    {
+      const aged2 = JSON.parse(readFileSync(file, 'utf8'));
+      writeFileSync(file, JSON.stringify({ hosts: { [host]: { ...aged2.hosts[host], until: Date.now() - 1 } } }) + '\n');
+    }
+    await withWorkdayRequestPolicy(directory, async () => {
+      noteWorkdaySuccess(pfizer);
+      assert.equal(JSON.parse(readFileSync(file, 'utf8')).hosts[host], undefined);
+      recordWorkdayAccessResponse(pfizer, 429, new Headers({ 'cf-mitigated': 'challenge' }));
+      const savedC = JSON.parse(readFileSync(file, 'utf8'));
+      assert.equal(savedC.hosts[host].hits, 1);
+      assert.ok(savedC.hosts[host].until - Date.now() > 4 * 60_000);
+    });
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
