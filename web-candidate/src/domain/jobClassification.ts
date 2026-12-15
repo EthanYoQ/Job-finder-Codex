@@ -164,12 +164,13 @@ const GENERIC_RULES: readonly ClassificationRule[] = [
   { category: "生产/工程", subcategory: "工程技术", title: /自控|电气|给排水|工程|\b(?:automation|ehs|she|molding|asat|tech transfer|value stream)\b/i },
   { category: "生产/工程", subcategory: "生产制造", title: /灯检|目检|操作(?:工|员|手)?|主操手|灌装|分装|配制|灭菌|清灭|洁净室|制药用水|工艺(?:员|主管|经理|规划)|(?:上|下)游(?:主管|经理)|纯化主管|技术员|\b(?:filling|packaging|operator|visual inspection|batch record|manufacture)\b/i },
   { category: "研发/科学", subcategory: "研发科学", title: /生物信息|毒性|病理|细胞|多肽|抗体|蛋白|制剂|药代|合成|表征|理化|\bcmc\b|\bpk\b|靶点|生物(?:学|药|高级|执行)|car-t|内照射|药械组合|分析总监|动物实验|纯化|工艺研究|技术转化|\b(?:biomarker|discovery|research china|epidemiolog\w*|bioanalytical|analytical lab\w*|clinical assay|lab operations|early (?:development|oncology|phase)|modeling)\b/i },
-  // 以下只在前面所有规则都不命中时生效，只会把原本的“其他”改成具体类别。
+  // 以下只在前面所有规则都不命中时生效：给“其他”岗位定大类，给已有大类但无子类的岗位补子类。
   { category: "临床运营", subcategory: "临床研究执行", title: /临床研究启动|\bstudy start[- ]?up\b/iu },
   { category: "注册", subcategory: "注册事务", title: /\bgrs\b/i },
   { category: "商务", subcategory: "业务拓展", title: /\bbusiness (?:expansion|innovation)\b/i },
-  { category: "商务", subcategory: "商业运营", title: /战略规划|\bstrategic planning\b/iu },
-  { category: "市场", subcategory: "品牌市场", title: /学术推广/u }
+  { category: "商务", subcategory: "商业运营", title: /战略规划|\bstrategic planning\b/iu, excludes: /临床|\bclinical\b/iu },
+  { category: "销售", subcategory: "医药销售", title: /学术推广代表/u },
+  { category: "市场", subcategory: "品牌市场", title: /学术推广/u, excludes: /代表|专员/u }
 ];
 
 export function classifyJob(job: ClassificationInput): JobClassification {

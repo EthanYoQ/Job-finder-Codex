@@ -17,13 +17,18 @@ test('通用兜底规则对任何公司都能识别常见标题', () => {
   ]) assert.equal(category(title), expected, title);
 });
 
-test('末尾兜底只把原本的其他改成具体类别', () => {
+test('末尾兜底给其他定大类和子类，不抢已有规则', () => {
+  const classified = (officialTitle, category = '其他') => classifyJob({officialTitle, category, sourceId: 'source-any-social'});
+  for (const [title, expected, sub] of [
+    ['临床研究启动经理-北京', '临床运营', '临床研究执行'], ['Oncology TA Head , GRS', '注册', '注册事务'],
+    ['Head of Growth & Business Expansion', '商务', '业务拓展'], ['Senior Business Innovation Manager', '商务', '业务拓展'],
+    ['Sr. Manager, Strategic Planning', '商务', '商业运营'], ['战略规划高级经理', '商务', '商业运营'], ['学术推广经理（广州）', '市场', '品牌市场']
+  ]) assert.deepEqual(classified(title), {category: expected, subcategory: sub}, title);
   for (const [title, expected] of [
-    ['临床研究启动经理-北京', '临床运营'], ['Study Start-up Manager', '临床运营'], ['Oncology TA Head , GRS', '注册'],
-    ['Head of Growth & Business Expansion', '商务'], ['Senior Business Innovation Manager', '商务'],
-    ['Sr. Manager, Strategic Planning', '商务'], ['战略规划高级经理', '商务'], ['学术推广经理（广州）', '市场']
-  ]) assert.equal(category(title), expected, title);
-  for (const title of ['(Senior) MA', 'MA Manager - Derm', '高级业务经理']) assert.equal(category(title), '其他', title);
+    ['学术推广代表', '销售'], ['学术推广专员', '销售'], ['IT战略规划经理', '数据/IT'], ['GRS IT Lead', '数据/IT'],
+    ['Clinical Strategic Planning Lead', '其他'], ['(Senior) MA', '其他'], ['高级业务经理', '其他']
+  ]) assert.equal(classified(title).category, expected, title);
+  assert.deepEqual(classified('(SR) Strategic Planning Manager', '商务'), {category: '商务', subcategory: '商业运营'});
 });
 
 test('看不出职能的标题保持其他，专用规则仍优先', () => {
