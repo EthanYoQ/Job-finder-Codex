@@ -1892,7 +1892,8 @@ const STRICT_WORKDAY_ISO_ALPHA_3 = new Set(
 const STRICT_WORKDAY_REGION_NAMES = strictWorkdayRegionNames();
 
 function strictWorkdayRegionNames(): ReadonlySet<string> {
-  const result = new Set<string>(["united states of america"]);
+  // 新版 ICU 把 TR 显示为 Türkiye，Workday 描述符仍写 Turkey。与抓取侧 EXACT_FOREIGN_COUNTRY_ALIASES 对齐。
+  const result = new Set<string>(["united states of america", "turkey"]);
   for (const locale of ["en", "zh-CN"] as const) {
     const displayNames = new Intl.DisplayNames([locale], { type: "region" });
     for (const code of STRICT_WORKDAY_ISO_ALPHA_2) {
