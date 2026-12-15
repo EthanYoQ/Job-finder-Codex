@@ -27,7 +27,7 @@ test('末尾兜底给其他定大类和子类，不抢已有规则', () => {
   ]) assert.deepEqual(classified(title), {category: expected, subcategory: sub}, title);
   for (const [title, expected] of [
     ['学术推广代表', '销售'], ['学术推广专员', '销售'], ['IT战略规划经理', '数据/IT'], ['GRS IT Lead', '数据/IT'],
-    ['Clinical Strategic Planning Lead', '其他'], ['Senior Market Access MA', '市场准入/政府事务'], ['M&A Project Lead', '其他'],
+    ['Clinical Strategic Planning Lead', '其他'], ['Senior Market Access MA', '市场准入/政府事务'], ['医保MA', '其他'], ['MA Policy Manager', '其他'], ['（高级）业务经理', '销售'], ['M&A Project Lead', '其他'],
     ['海外业务经理', '其他']
   ]) assert.equal(classified(title).category, expected, title);
   assert.deepEqual(classified('(SR) Strategic Planning Manager', '商务'), {category: '商务', subcategory: '商业运营'});

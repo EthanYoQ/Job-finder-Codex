@@ -304,9 +304,6 @@ test("explicit official locations resolve with native evidence where list and de
     // R543466 native detail says CHN - Chengdu despite the Wuhan list and URL.
     [organon, "District Manager", "Wuhan, Hubei, China", wuhanUrl, "湖北", "城市待核"],
     [organon, "District Manager", "Wuhan, Hubei, China", wuhanUrl.replace("CHN---Hubei---Wuhan", "CHN---Chengdu"), "湖北", "城市待核"],
-    [organon, "Asso. Pharmaceutical Information Manager", "Nanjing (Nanking), Jiangsu, China", wuhanUrl.replace("Hubei---Wuhan", "Jiangsu---Nanjing-Nanking").replace("R543466", "R543609"), "江苏", "南京"],
-    [organon, "Pharmaceutical Information Specialist", "Shenyang, Liaoning, China", wuhanUrl.replace("Hubei---Wuhan", "Liaoning---Shenyang").replace("R543466", "R543077"), "辽宁", "沈阳"],
-    [organon, "Pharmaceutical Information Specialist", "Shenyang, Liaoning, China", wuhanUrl.replace("R543466", "R543077"), "辽宁", "城市待核"],
     [organon, "District Manager", "Taiyuan, Shanxi, China", "", "山西", "太原"],
     [organon, "District Manager", "Zhengzhou, Henan, China", "", "河南", "郑州"],
     [organon, "District Manager", "Unknown, Hubei, China", "", "湖北", "城市待核"],
@@ -658,9 +655,6 @@ test("December 2026 city resolutions cover Novartis, AbbVie, Lilly, BMS, CSL, As
     ["source-abbvie-china-social", "Baoding, Hebei", "Medical Rep", ["城市待核"]],
     ["source-abbvie-china-social", "Luzhou, Sichuan", "Medical Rep", ["泸州"]],
     ["source-abbvie-china-social", "Luzhou, Henan", "Medical Rep", ["城市待核"]],
-    ["source-amgen-china-social", "China - Longnan", "Sr Biopharmaceutical Rep-Combo-Longnan", ["陇南"]],
-    ["source-amgen-china-social", "China - Foshan", "Biopharmaceutical Rep", ["佛山"]],
-    ["source-amgen-china-social", "China - Fuyang", "Sr Biopharmaceutical Rep-Fuyang", ["城市待核"]],
     ["source-astrazeneca-social", "江苏 泰州市", "Business Analyst", ["泰州"]],
     ["source-bms-china-social", "Shaoguan - CN", "Medical Specialist", ["韶关"]],
     ["source-bms-china-social", "Field - China", "Account Executive", ["城市待核"]],
@@ -697,4 +691,42 @@ test("艾伯维抓取侧认识却仍标待核的城市，展示侧不翻案", ()
   for (const [city, province] of pairs) assert.deepEqual(resolvedPublishedJobCities({
     sourceId: "source-abbvie-china-social", officialTitle: "Medical Rep", officialUrl: "", locationRaw: `${city}, ${province}`, city: "城市待核", cities: ["城市待核"]
   }), [], `${city}, ${province}`);
+});
+
+test("按官网证据逐条核对的岗位显示真实城市，同地点的其他岗位仍待核", () => {
+  const organon = "https://organon.wd5.myworkdayjobs.com/SearchJobs/job/", amgen = "https://amgen.wd1.myworkdayjobs.com/Careers/job/";
+  const cities = (sourceId, locationRaw, officialUrl, officialTitle = "Rep") =>
+    resolvedPublishedJobCities({ sourceId, locationRaw, officialUrl, officialTitle, city: "城市待核", cities: ["城市待核"] });
+  for (const [source, raw, url, city] of [
+    ["takeda", "Remote", "https://jobs.takeda.com/job/fuyang/mcr-obu-nin-fuyang/1113/104289873824", "阜阳"],
+    ["takeda", "Remote", "https://jobs.takeda.com/job/taizhou/mcr-obu-nin-taizhou/1113/104489014256", "台州"],
+    ["organon", "Nanjing (Nanking), Jiangsu, China", `${organon}CHN---Jiangsu---Nanjing-Nanking/Asso-Pharmaceutical-Information-Manager_R543609/apply`, "南京"],
+    ["organon", "Shenyang, Liaoning, China", `${organon}CHN---Liaoning---Shenyang/Pharmaceutical-Information-Specialist_R543077/apply`, "沈阳"],
+    ["amgen", "China - Longnan", `${amgen}China---Longnan/Sr-Biopharmaceutical-Rep-Combo-Longnan_R-263792`, "陇南"]
+  ]) {
+    assert.deepEqual(cities(`source-${source}-china-social`, raw, url), [city], url);
+    assert.deepEqual(cities(`source-${source}-china-social`, raw, `${url}-other`), [], `${url}-other`);
+  }
+  // 抓取侧因标题、正文或申请单矛盾标的待核，展示侧看不到原因，不能凭列表地点翻案。
+  assert.deepEqual(cities("source-organon-china-social", "Wuhan, Hubei, China", `${organon}CHN---Hubei---Wuhan/District-Manager_R999999/apply`, "District Manager - Shanghai"), []);
+  assert.deepEqual(cities("source-amgen-china-social", "China - Wuhan", `${amgen}China---Wuhan/x_R-1`, "Shanghai Medical Advisor"), []);
+});
+
+test("显示城市待核不影响按省筛选", () => {
+  const jobs = [["a", ["江苏省-沭阳县"], "江苏省-沭阳县"], ["b", ["江苏省", "浙江省"], "江苏省,浙江省"], ["c", ["Remote"], "Remote"]]
+    .map(([id, cities, locationRaw]) => ({ ...oldJobs[0], id, sourceId: "source-viatris-social", city: cities[0], cities, locationRaw }));
+  const saved = { ...snapshot, companies: [{ ...snapshot.companies[0], jobs }] };
+  const ids = (province, city = "全部城市") => searchPortableSnapshot({ province, city }, saved).companies.flatMap(c => c.jobs.map(job => job.id)).sort();
+  assert.deepEqual(ids("江苏"), ["a", "b"]);
+  assert.deepEqual(ids("浙江"), ["b"]);
+  assert.deepEqual(ids("全部地区", "省份待核"), ["c"]);
+});
+
+test("严格回放的境外地点判定在 runner 与 web 两边一致", () => {
+  const body = app => {
+    const text = readFileSync(new URL(`../../${app}/src/crawler/runSourceCrawl.ts`, import.meta.url), "utf8").replace(/\r/gu, "");
+    return text.slice(text.indexOf("function strictWorkdayRegionNames"), text.indexOf("function strictFindWorkdayFacetGroups"));
+  };
+  assert(body("runner-candidate").includes("korea, republic of"));
+  assert.equal(body("web-candidate"), body("runner-candidate"));
 });

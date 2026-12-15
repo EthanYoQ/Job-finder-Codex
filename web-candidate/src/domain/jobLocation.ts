@@ -233,7 +233,12 @@ const VERIFIED_DETAIL_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
   "source-merck-china-social|https://careers.emdgroup.com/us/en/job/299857": ["上海", "北京"],
   "source-merck-china-social|https://careers.emdgroup.com/us/en/job/305134": ["无锡"],
   // Native detail R543371, captured 2026-11-13, confirms CHN - Hangzhou.
-  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Hangzhou/Sr-District-Manager_R543371/apply": ["杭州"]
+  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Hangzhou/Sr-District-Manager_R543371/apply": ["杭州"],
+  // 2026-12-15 核对：列表、坐标和岗位链接一致，正文没有写其他工作城市；南京另经官网详情确认。
+  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Jiangsu---Nanjing-Nanking/Asso-Pharmaceutical-Information-Manager_R543609/apply": ["南京"],
+  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Liaoning---Shenyang/Pharmaceutical-Information-Specialist_R543077/apply": ["沈阳"],
+  // 与已核对的 R-256027 是同一个官网地点 China - Longnan。
+  "source-amgen-china-social|https://amgen.wd1.myworkdayjobs.com/Careers/job/China---Longnan/Sr-Biopharmaceutical-Rep-Combo-Longnan_R-263792": ["陇南"]
 };
 const CHINA = /^(?:中国大陆|中国|中华人民共和国|China|CN|CHN)$/iu;
 const NOVO_TITLE_CORROBORATED_CITIES = new Map([
@@ -429,18 +434,13 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
     const city = alias && NOVO_TITLE_CORROBORATED_CITIES.get(alias);
     if (city && titleCities.includes(city)) return [city];
   }
-  if (sourceId === "source-amgen-china-social") {
-    // 同一官网地点 China - Longnan 已在 R-256027 核对为陇南。其余重名拼音仍由 rawPublishedCities 判为待核。
-    const cities = raw === "China - Longnan" ? ["陇南"] : rawPublishedCities(raw, /\s*\|\s*/u);
-    return titleCities.every(city => cities.includes(city)) ? cities : [];
-  }
+  if (sourceId === "source-amgen-china-social") return raw === "China - Harbin" ? ["哈尔滨"] : [];
   if (sourceId === "source-organon-china-social") {
-    const cities = rawPublishedCities(raw.replace(/\s*\([^()]*\)(?=,)/gu, ""), /\s*\|\s*/u);
-    if (/^(?:Taiyuan, Shanxi|Zhengzhou, Henan), China$/iu.test(raw)) return cities;
-    // 列表地点与岗位链接里的省市一致才采用。R543466 的列表和链接写武汉，官网详情写成都，保持待核。
-    const slug = /\/job\/CHN---([A-Za-z-]+?)---([A-Za-z]+)[^/]*\//u.exec(job.officialUrl ?? "");
-    const linkedCity = slug && explicitPublishedCity(`${slug[2]}, ${slug[1]!.replace(/-/gu, " ")}, China`);
-    return linkedCity && cities.length === 1 && cities[0] === linkedCity && !/_R543466(?:-\d+)?\//u.test(job.officialUrl ?? "") ? cities : [];
+    const verifiedNanchang = raw === "Nanchang, Jiangxi, China" &&
+      job.officialUrl === "https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Jiangxi---Nanchang/Sr-Pharmaceutical-Info-Specialist_R543217-2/apply";
+    return verifiedNanchang || /^(?:Taiyuan, Shanxi|Zhengzhou, Henan), China$/iu.test(raw)
+      ? rawPublishedCities(raw, /\s*\|\s*/u)
+      : [];
   }
   if (sourceId === "source-astrazeneca-social") {
     const match = /^([^\s]+)\s+([^\s]+市)$/u.exec(raw);
