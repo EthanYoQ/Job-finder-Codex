@@ -170,7 +170,10 @@ const GENERIC_RULES: readonly ClassificationRule[] = [
   { category: "商务", subcategory: "业务拓展", title: /\bbusiness (?:expansion|innovation)\b/i },
   { category: "商务", subcategory: "商业运营", title: /战略规划|\bstrategic planning\b/iu, excludes: /临床|\bclinical\b/iu },
   { category: "销售", subcategory: "医药销售", title: /学术推广代表/u },
-  { category: "市场", subcategory: "品牌市场", title: /学术推广/u, excludes: /代表|专员/u }
+  { category: "市场", subcategory: "品牌市场", title: /学术推广/u, excludes: /代表|专员/u },
+  // 维护者 2026-12-15 决定：标题只写 MA 的算医学事务，只写业务经理的算销售。
+  { category: "医学事务", subcategory: "医学顾问", title: /\bMA\b/u, excludes: /market access|准入/iu },
+  { category: "销售", subcategory: "医药销售", title: /^(?:高级|资深)?业务经理/u }
 ];
 
 export function classifyJob(job: ClassificationInput): JobClassification {

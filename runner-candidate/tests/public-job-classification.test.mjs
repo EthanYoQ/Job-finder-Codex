@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { coverageFromPortableSnapshot, searchPortableSnapshot } from "../../web-candidate/src/server/portablePublicationApi.ts";
+import { readFileSync } from "node:fs";
+import { resolvedPublishedJobCities } from "../../web-candidate/src/domain/jobLocation.ts";
+import { reviewedAbbvieCity } from "../src/crawler/abbvieChinaRowScope.ts";
+import { PFIZER_OFFICIAL_LOCALITIES } from "../src/crawler/pfizerOfficialLocalities.ts";
 
 const cases = [
   ["source-astrazeneca-social", "(Asso.) Clinical Quality Manager", "质量", "临床质量"],
@@ -300,6 +304,9 @@ test("explicit official locations resolve with native evidence where list and de
     // R543466 native detail says CHN - Chengdu despite the Wuhan list and URL.
     [organon, "District Manager", "Wuhan, Hubei, China", wuhanUrl, "湖北", "城市待核"],
     [organon, "District Manager", "Wuhan, Hubei, China", wuhanUrl.replace("CHN---Hubei---Wuhan", "CHN---Chengdu"), "湖北", "城市待核"],
+    [organon, "Asso. Pharmaceutical Information Manager", "Nanjing (Nanking), Jiangsu, China", wuhanUrl.replace("Hubei---Wuhan", "Jiangsu---Nanjing-Nanking").replace("R543466", "R543609"), "江苏", "南京"],
+    [organon, "Pharmaceutical Information Specialist", "Shenyang, Liaoning, China", wuhanUrl.replace("Hubei---Wuhan", "Liaoning---Shenyang").replace("R543466", "R543077"), "辽宁", "沈阳"],
+    [organon, "Pharmaceutical Information Specialist", "Shenyang, Liaoning, China", wuhanUrl.replace("R543466", "R543077"), "辽宁", "城市待核"],
     [organon, "District Manager", "Taiyuan, Shanxi, China", "", "山西", "太原"],
     [organon, "District Manager", "Zhengzhou, Henan, China", "", "河南", "郑州"],
     [organon, "District Manager", "Unknown, Hubei, China", "", "湖北", "城市待核"],
@@ -649,6 +656,11 @@ test("December 2026 city resolutions cover Novartis, AbbVie, Lilly, BMS, CSL, As
     ["source-abbvie-china-social", "Shangqiu, Henan", "Medical Specialist", ["城市待核"]],
     ["source-abbvie-china-social", "Tongliao, Inner Mongolia", "Medical Rep", ["城市待核"]],
     ["source-abbvie-china-social", "Baoding, Hebei", "Medical Rep", ["城市待核"]],
+    ["source-abbvie-china-social", "Luzhou, Sichuan", "Medical Rep", ["泸州"]],
+    ["source-abbvie-china-social", "Luzhou, Henan", "Medical Rep", ["城市待核"]],
+    ["source-amgen-china-social", "China - Longnan", "Sr Biopharmaceutical Rep-Combo-Longnan", ["陇南"]],
+    ["source-amgen-china-social", "China - Foshan", "Biopharmaceutical Rep", ["佛山"]],
+    ["source-amgen-china-social", "China - Fuyang", "Sr Biopharmaceutical Rep-Fuyang", ["城市待核"]],
     ["source-astrazeneca-social", "江苏 泰州市", "Business Analyst", ["泰州"]],
     ["source-bms-china-social", "Shaoguan - CN", "Medical Specialist", ["韶关"]],
     ["source-bms-china-social", "Field - China", "Account Executive", ["城市待核"]],
@@ -672,4 +684,17 @@ test("December 2026 city resolutions cover Novartis, AbbVie, Lilly, BMS, CSL, As
   for (const [idx, [, raw, , expectedCities]] of locCases.entries()) {
     assert.deepEqual(byId.get(`loc-${idx}`).cities, expectedCities, raw);
   }
+});
+
+test("艾伯维抓取侧认识却仍标待核的城市，展示侧不翻案", () => {
+  const source = name => readFileSync(new URL(`../src/crawler/${name}.ts`, import.meta.url), "utf8");
+  const pairs = [
+    ...[...source("abbvieChinaRowScope").matchAll(/"?([A-Za-zÜü']+)"?: "([A-Z][A-Za-z ]+)"/gu)].map(([, city, province]) => [city, province]),
+    ...[...source("astraZenecaLocations").matchAll(/,\[["']([A-Z][a-z']+)["'][^\]]*\],\['([A-Z][a-z]+)'/gu)].map(([, city, province]) => [city, province]),
+    ...Object.keys(PFIZER_OFFICIAL_LOCALITIES).map(label => label.split(" - ")).filter(parts => parts.length === 3).map(([, province, city]) => [city, province])
+  ].filter(([city, province]) => reviewedAbbvieCity(`${city}, ${province}`) && !["Deyang", "Puyang"].includes(city));
+  assert(pairs.length > 100, `只取到 ${pairs.length} 个城市`);
+  for (const [city, province] of pairs) assert.deepEqual(resolvedPublishedJobCities({
+    sourceId: "source-abbvie-china-social", officialTitle: "Medical Rep", officialUrl: "", locationRaw: `${city}, ${province}`, city: "城市待核", cities: ["城市待核"]
+  }), [], `${city}, ${province}`);
 });
