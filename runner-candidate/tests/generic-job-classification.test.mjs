@@ -17,6 +17,20 @@ test('通用兜底规则对任何公司都能识别常见标题', () => {
   ]) assert.equal(category(title), expected, title);
 });
 
+test('末尾兜底给其他定大类和子类，不抢已有规则', () => {
+  const classified = (officialTitle, category = '其他') => classifyJob({officialTitle, category, sourceId: 'source-any-social'});
+  for (const [title, expected, sub] of [
+    ['临床研究启动经理-北京', '临床运营', '临床研究执行'], ['Oncology TA Head , GRS', '注册', '注册事务'],
+    ['Head of Growth & Business Expansion', '商务', '业务拓展'], ['Senior Business Innovation Manager', '商务', '业务拓展'],
+    ['Sr. Manager, Strategic Planning', '商务', '商业运营'], ['战略规划高级经理', '商务', '商业运营'], ['学术推广经理（广州）', '市场', '品牌市场']
+  ]) assert.deepEqual(classified(title), {category: expected, subcategory: sub}, title);
+  for (const [title, expected] of [
+    ['学术推广代表', '销售'], ['学术推广专员', '销售'], ['IT战略规划经理', '数据/IT'], ['GRS IT Lead', '数据/IT'],
+    ['Clinical Strategic Planning Lead', '其他'], ['(Senior) MA', '其他'], ['高级业务经理', '其他']
+  ]) assert.equal(classified(title).category, expected, title);
+  assert.deepEqual(classified('(SR) Strategic Planning Manager', '商务'), {category: '商务', subcategory: '商业运营'});
+});
+
 test('看不出职能的标题保持其他，专用规则仍优先', () => {
   for (const title of ['项目经理', '内科医生', '运营经理']) assert.equal(category(title), '其他', title);
   assert.equal(classifyJob({officialTitle: '零售代表-上海', category: '其他'}).subcategory, '零售销售');
