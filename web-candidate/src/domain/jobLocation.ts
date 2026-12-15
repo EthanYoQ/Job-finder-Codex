@@ -227,10 +227,17 @@ const VERIFIED_DETAIL_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
   // J10719 operates the Shandong Anshun production line at the Leling site in Dezhou.
   "source-qilu-social|https://qilu-pharma.zhiye.com/social/detail?jobAdId=0e2d4240-802c-443b-afd7-9958b367338d": ["德州"],
   "source-takeda-china-social|https://jobs.takeda.com/job/shanghai/china-biomarker-lead/1113/101034777968": ["上海", "北京"],
+  // 官网详情的 addressRegion 分别写明 Anhui 和 Zhejiang（2026-12-15 核对）。
+  "source-takeda-china-social|https://jobs.takeda.com/job/fuyang/mcr-obu-nin-fuyang/1113/104289873824": ["阜阳"],
+  "source-takeda-china-social|https://jobs.takeda.com/job/taizhou/mcr-obu-nin-taizhou/1113/104489014256": ["台州"],
   "source-merck-china-social|https://careers.emdgroup.com/us/en/job/299857": ["上海", "北京"],
   "source-merck-china-social|https://careers.emdgroup.com/us/en/job/305134": ["无锡"],
   // Native detail R543371, captured 2026-11-13, confirms CHN - Hangzhou.
-  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Hangzhou/Sr-District-Manager_R543371/apply": ["杭州"]
+  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Hangzhou/Sr-District-Manager_R543371/apply": ["杭州"],
+  // 2026-12-15 核对官网详情：发布地点 location 写南京，jobRequisitionLocation 写 CHN - Chengdu。以发布地点为准。
+  "source-organon-china-social|https://organon.wd5.myworkdayjobs.com/SearchJobs/job/CHN---Jiangsu---Nanjing-Nanking/Asso-Pharmaceutical-Information-Manager_R543609/apply": ["南京"],
+  // 与已核对的 R-256027 是同一个官网地点 China - Longnan。
+  "source-amgen-china-social|https://amgen.wd1.myworkdayjobs.com/Careers/job/China---Longnan/Sr-Biopharmaceutical-Rep-Combo-Longnan_R-263792": ["陇南"]
 };
 const CHINA = /^(?:中国大陆|中国|中华人民共和国|China|CN|CHN)$/iu;
 const NOVO_TITLE_CORROBORATED_CITIES = new Map([
@@ -352,6 +359,21 @@ function titleWorkCities(title: string, province: string | null): string[] {
   return [];
 }
 
+// 抓取侧 reviewedAbbvieCity 认识的城市（辉瑞地点表另查）；public-job-classification 测试保证两边同步。德阳、濮阳已核对，可直接采用。
+const ABBVIE_CRAWLER_CITIES = new Set(("baoding beijing changchun changsha chengdu chongqing guangyuan guangzhou guiyang hangzhou harbin hefei " +
+  "hohhot jinan kunming nanjing nanning shanghai shangqiu shenzhen shijiazhuang taiyuan tianjin tongliao wenzhou wuhan xi'an xiamen " +
+  "yancheng yangzhou zhanjiang zhengzhou ürümqi wuxi qingdao fuzhou xuzhou suzhou xianyang dazhou shenyang ningbo zhoushan xian " +
+  "yantai loudi dongguan zhuhai dalian tieling chenzhou nanchang jinzhou weihai").split(" "));
+
+/** 抓取侧认识这个城市却仍标待核，说明官网字段互相矛盾；不认识的城市才由展示侧识别。 */
+function isAbbvieLocationConflict(raw: string): boolean {
+  if (/^(?:deyang,\s*sichuan|puyang,\s*henan)$/iu.test(raw)) return false;
+  const [city = "", province = ""] = raw.split(",").map(part => part.trim());
+  const pfizerLabel = `China - ${province.replace(/ Province$/iu, "")} - ${city}`.toLowerCase();
+  return ABBVIE_CRAWLER_CITIES.has(city.toLowerCase()) ||
+    Object.keys(PFIZER_OFFICIAL_LOCALITIES).some(label => label.toLowerCase() === pfizerLabel);
+}
+
 function rawPublishedCities(raw: string, separator: RegExp): string[] {
   const parts = raw.split(separator).map(part => part.trim()).filter(part => part && !CHINA.test(part));
   const cities = parts.map(explicitPublishedCity);
@@ -428,7 +450,7 @@ export function resolvedPublishedJobCities(job: PublishedJobLocation): string[] 
   if (sourceId === "source-csl-china-social" && /^(?:China - Field Sales|China - Unit 4005-06, Onelink Center)$/u.test(raw) && titleCities.length) {
     return titleCities;
   }
-  if (sourceId === "source-abbvie-china-social" && !/^(?:deyang,\s*sichuan|puyang,\s*henan)$/iu.test(raw)) return [];
+  if (sourceId === "source-abbvie-china-social" && isAbbvieLocationConflict(raw)) return [];
   if (sourceId === "source-viatris-social" && raw === "大连-沙河口区" && titleCities.includes("大连")) return ["大连"];
   if (sourceId === "source-roche-china-social") {
     // The owner confirmed the Fujian label is Fuzhou despite the official typo.

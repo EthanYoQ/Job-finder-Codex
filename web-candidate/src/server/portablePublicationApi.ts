@@ -76,6 +76,8 @@ export function searchPortableSnapshot(request:unknown,snapshot:PortablePublicSn
     let located = job;
     if (cities.length) located = { ...job, city: cities[0]!, cities };
     else if (provinceOnly) located = { ...job, city: PROVINCE_ONLY, cities: [PROVINCE_ONLY] };
+    // 认不出城市的地点（例如 Remote）显示城市待核，原文仍留在 locationRaw。能认出省份的保留原值，按省筛选要用。
+    else if (isCityPendingJob(job) && !publicSearchProvinces(job).length) located = { ...job, city: CITY_PENDING, cities: [CITY_PENDING] };
     const classification=classifyJob(job);
     return categoryManuallyCorrected&&classification.category!==job.category?located:{...located,...classification};
   })}));

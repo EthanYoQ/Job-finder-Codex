@@ -13,6 +13,7 @@ import {runP0CrawlBatch} from '../src/crawler/runCrawlBatch.ts';
 import {verifyAGradeCompletenessCertificateReceipt} from '../src/crawler/completenessCertificate.ts';
 import {JNJ_CAREERS_CHINA_FETCH_CONFIG} from '../src/crawler/jnjCareersChinaSourceFetch.ts';
 import {OFFICIAL_API_JSON_CONFIG} from '../src/crawler/companyRecruitmentProfiles/shared.ts';
+const FOREIGN_FACETS={'turkey-facet':'Istanbul, Istanbul, Turkey','korea-facet':'Seoul, Seoul, Korea, Republic of'};
 
 const at='2026-12-08T16:00:00.000Z';
 
@@ -36,7 +37,7 @@ function buildJnjWorkdayFixture(plan,mode) {
   const parsed=JSON.parse(req.body);
   if(!parsed.appliedFacets?.locations){
    return {status:200,finalUrl:req.url,contentType:'application/json',capturedAt:at,
-    body:JSON.stringify({total:listTotal,jobPostings:[],userAuthenticated:false,facets:[{facetParameter:'locations',descriptor:'Locations',values:[{id:'loc-cn-1',descriptor:mainlandLoc,count:listTotal},...(mode==='turkey-facet'?[{id:'loc-tr-1',descriptor:'Istanbul, Istanbul, Turkey',count:1}]:[])]}]})};
+    body:JSON.stringify({total:listTotal,jobPostings:[],userAuthenticated:false,facets:[{facetParameter:'locations',descriptor:'Locations',values:[{id:'loc-cn-1',descriptor:mainlandLoc,count:listTotal},...(FOREIGN_FACETS[mode]?[{id:'loc-foreign-1',descriptor:FOREIGN_FACETS[mode],count:1}]:[])]}]})};
   }
   return {status:200,finalUrl:req.url,contentType:'application/json',capturedAt:at,
    body:JSON.stringify({total:listTotal,jobPostings:parsed.offset===0?rows:[],userAuthenticated:false})};
@@ -77,11 +78,12 @@ test('JNJ Workday: bad list fields or single opaque 503 preserve old jobs while 
 });
 
 // turkey-facet：Workday 写 Turkey，新版 ICU 的 Intl.DisplayNames 把 TR 叫 Türkiye，严格回放仍须认出它是境外。
+// korea-facet：国名 Korea, Republic of 自带逗号，拆段后也须认出。
 test('JNJ Workday atomic admission accepts clean and isolated runs with an A-grade certificate',async t=>{
  const plan=(await loadDirectPlans()).find(p=>p.sourceId==='source-johnson-innovative-medicine-social').plan;
  const workspaceRoot=await mkdtemp(join(tmpdir(),'jnj-workday-batch-'));
  t.after(()=>rm(workspaceRoot,{recursive:true,force:true}));
- for(const mode of ['good','missing-title','detail-503','turkey-facet']){
+ for(const mode of ['good','missing-title','detail-503','turkey-facet','korea-facet']){
   const memory=memoryDb(),candidate={id:`synthetic-jnj-wd-${mode}`,commitSha:'a'.repeat(40),rosterHash:'b'.repeat(64),sourcePlanHash:'c'.repeat(64),sourceConfigHash:'d'.repeat(64),adapterBundleHash:'e'.repeat(64)};
   const fetch=buildJnjWorkdayFixture(plan,mode);
   const result=await withPortableCrawlLease(memory.db,lease=>runP0CrawlBatch([plan],{
@@ -93,7 +95,7 @@ test('JNJ Workday atomic admission accepts clean and isolated runs with an A-gra
   const row=memory.rows[0];
   assert.equal(result.status,'SUCCESS',`${mode}: ${JSON.stringify(row)}`);
   assert.equal(row.atomicCommitState,'COMMITTED');
-  assert.equal(row.dedupeOutputCount,['good','turkey-facet'].includes(mode)?3:2);
+  assert.equal(row.dedupeOutputCount,['good','turkey-facet','korea-facet'].includes(mode)?3:2);
   assert.equal(verifyAGradeCompletenessCertificateReceipt({
    certificate:JSON.parse(JSON.stringify(row.completenessCertificate)),
    certificateSha256:row.completenessCertificateSha256,

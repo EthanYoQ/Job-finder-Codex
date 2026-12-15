@@ -2000,6 +2000,8 @@ function strictWorkdayForeignLocation(
   auditedAliases: readonly string[]
 ): boolean {
   if (auditedAliases.includes(descriptor) || strictWorkdayNonMainland(descriptor)) return true;
+  // 这个国名自带逗号，按逗号拆段后认不出，先整体匹配。与抓取侧 EXACT_FOREIGN_COUNTRY_ALIASES 对齐。
+  if (/(?:^|[\s,/|])korea, republic of(?:$|[\s,/|])/u.test(strictWorkdayNormalizeDescriptor(descriptor))) return true;
   return strictWorkdayDescriptorParts(descriptor).some((part) => {
     const code = part.toUpperCase();
     return !STRICT_WORKDAY_MAINLAND_NAMES.has(part) && (
