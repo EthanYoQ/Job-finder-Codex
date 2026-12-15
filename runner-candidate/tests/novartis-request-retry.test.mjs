@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candidateCompanies} from '../src/data/companyRegistry.ts';
 import {buildStagedSourceCrawlPlans} from '../src/crawler/sourcePlan.ts';
-import {acquireNovartisNativePartitions} from '../src/crawler/novartisNativePartitions.ts';
+import {acquireNovartisNativePartitions, replayNovartisNativePartitions, NOVARTIS_MAINTENANCE_BUDGET_MS} from '../src/crawler/novartisNativePartitions.ts';
+import {runWithOfficialSourceAttemptTimeout} from '../src/crawler/officialHttpRuntimeLimits.ts';
 import {runSourceCrawl} from '../src/crawler/runSourceCrawl.ts';
 
 const plan = buildStagedSourceCrawlPlans(candidateCompanies).find(entry => entry.source.id === 'source-novartis-social');
@@ -35,10 +36,32 @@ test('诺华单个请求偶发 500 或只返回半个页面时原地重试，整
   assert.equal(result.jobs.length, 2);
 });
 
-test('诺华持续异常时有限次后失败；403 和 429 不重试', async () => {
+test('诺华维护页持续几分钟时每分钟再试，恢复后整轮抓全，原件里不留 500', async () => {
+  const {fetched, waits} = await acquire(Array(12).fill(500));
+  assert.equal(fetched.ok, true, fetched.failureReason);
+  assert.equal(waits.filter(ms => ms === 60_000).length, 9);
+  assert.equal(fetched.fetchEvidence.artifacts.some(a => a.httpStatus === 500), false);
+  assert.doesNotThrow(() => replayNovartisNativePartitions(plan, fetched.fetchEvidence));
+  const result = await runSourceCrawl(plan, {fetch: async () => fetched, isBaseline: false});
+  assert.equal(result.jobs.length, 2);
+});
+
+test('诺华维护超过整轮等待额度时失败，并保留 500 作为失败原因', async () => {
   for (const failure of [500, 'half']) {
-    assert.deepEqual(await acquire(Array(4).fill(failure)).then(x => [x.fetched.ok, x.partitionRequests]), [false, 4], String(failure));
+    const {fetched, waits} = await acquire(Array(40).fill(failure));
+    assert.equal(fetched.ok, false, String(failure));
+    assert.ok(waits.filter(ms => ms === 60_000).reduce((a, b) => a + b, 0) <= NOVARTIS_MAINTENANCE_BUDGET_MS);
   }
+  assert.equal((await acquire(Array(40).fill(500))).fetched.transportFailure?.code, 'OFFICIAL_HTTP_500');
+});
+
+test('诺华单来源剩余时间不够等一分钟时，快速重试用完就停', async () => {
+  const {fetched, waits} = await runWithOfficialSourceAttemptTimeout(() => acquire(Array(20).fill(500)), 100_000);
+  assert.equal(fetched.ok, false);
+  assert.deepEqual(waits, [5_000, 15_000, 30_000]);
+});
+
+test('诺华 403 和 429 不重试', async () => {
   for (const status of [403, 429]) {
     assert.deepEqual(await acquire([status]).then(x => [x.fetched.ok, x.waits.length, x.partitionRequests]), [false, 0, 1], String(status));
   }
