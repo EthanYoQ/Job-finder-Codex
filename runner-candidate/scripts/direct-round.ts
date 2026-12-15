@@ -146,7 +146,7 @@ export async function runDirectRound(input: { db: PrismaClient; leaseDb: Portabl
           ...(input.onSourceTransportObservation ? {onSourceTransportObservation:input.onSourceTransportObservation} : {}),
           ...(row.sourceId === "source-sanofi-china-social" ? { sourceAttemptTimeoutMs: 30 * 60 * 1_000 } : {}),
           ...(workdayTimeout === undefined ? {} : { sourceAttemptTimeoutMs: workdayTimeout }),
-          ...(row.sourceId === "source-novartis-social" ? { sourceAttemptTimeoutMs: 25 * 60 * 1_000 } : {}),
+          ...(row.sourceId === "source-novartis-social" ? { sourceAttemptTimeoutMs: 30 * 60 * 1_000 } : {}),
           ...(row.sourceId === "source-novo-nordisk-china-social" ? { sourceAttemptTimeoutMs: NOVO_NATIVE_RETRY.sourceMs } : {}),
           ...(portable ? { sourceAdmissionPolicy: SOURCE_QUALITY_POLICY_ID } : {}),
           workspaceRoot: resolve(input.workspaceRoot), evidenceSubdirectory: "runtime-evidence",

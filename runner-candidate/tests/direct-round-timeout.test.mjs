@@ -72,7 +72,7 @@ test('the registered scheduler runs without the migration file and keeps source 
       'source-johnson-innovative-medicine-social': 1_800_000,
       'source-pfizer-china-social': 1_800_000,
       'source-sanofi-china-social': 1_800_000,
-      'source-novartis-social': 1_500_000,
+      'source-novartis-social': 1_800_000,
       'source-novo-nordisk-china-social': 1_200_000
     });
     const workdayIds = new Set([
