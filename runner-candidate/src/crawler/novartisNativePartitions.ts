@@ -239,9 +239,10 @@ export function replayNovartisNativePartitions(plan:SourceCrawlPlan,e:Persistent
   return projected;
 }
 /** 一轮要发几十个请求，官网偶发 500、超时或只渲染出半个页面时只重试当前请求，不让整轮作废。
- * 官网的维护页常持续一两分钟以上：快速重试用完后每分钟再试一次，整轮共用 10 分钟等待额度，并给单来源总时限留出余量。
+ * 官网维护页多数只出现一次，也会连续一两分钟：先按平常翻页的节奏 3 秒后重试，再逐步拉长，
+ * 快速重试用完后每分钟再试一次，整轮共用 10 分钟等待额度，并给单来源总时限留出余量。
  * 403、429、503 表示对方要求停手或等待，不在这里重试。 */
-const REQUEST_RETRY_DELAYS_MS=[5_000,15_000,30_000];
+const REQUEST_RETRY_DELAYS_MS=[3_000,3_000,10_000,30_000];
 export const NOVARTIS_MAINTENANCE_WAIT_MS=60_000,NOVARTIS_MAINTENANCE_BUDGET_MS=600_000;
 const ATTEMPT_RESERVE_MS=45_000;
 type WaitBudget={leftMs:number};
