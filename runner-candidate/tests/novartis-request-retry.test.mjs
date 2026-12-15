@@ -50,7 +50,7 @@ test('诺华维护超过整轮等待额度时失败，并保留 500 作为失败
   for (const failure of [500, 'half']) {
     const {fetched, waits} = await acquire(Array(40).fill(failure));
     assert.equal(fetched.ok, false, String(failure));
-    assert.ok(waits.filter(ms => ms === 60_000).reduce((a, b) => a + b, 0) <= NOVARTIS_MAINTENANCE_BUDGET_MS);
+    assert.equal(waits.filter(ms => ms === 60_000).length * 60_000, NOVARTIS_MAINTENANCE_BUDGET_MS);
   }
   assert.equal((await acquire(Array(40).fill(500))).fetched.transportFailure?.code, 'OFFICIAL_HTTP_500');
 });
