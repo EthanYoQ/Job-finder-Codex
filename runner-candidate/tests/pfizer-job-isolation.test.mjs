@@ -199,3 +199,23 @@ test('Pfizer accepts exact multiple-of-20 totals when beyond-end offset resets t
  assert.equal(result.jobs.length,20);
  assert.equal(replayPfizerWorkdayTraversal(plan,result.fetchEvidence,result.jobs),true);
 });
+
+test('Pfizer list-trusted single-location rows spend no detail request', async () => {
+  const plan = (await loadDirectPlans()).find(p => p.sourceId === 'source-pfizer-china-social').plan;
+  const calls = [];
+  const rowById = id => ({ title: `List ${id}`, bulletFields: [id], externalPath: path(id), locationsText: 'China - Jilin - BaiCheng' });
+  const multi = { title: 'List 1234569', bulletFields: ['1234569'], externalPath: path('1234569'), locationsText: '2 Locations' };
+  const list = [rowById('1234567'), rowById('1234568'), multi];
+  const transport = async req => {
+    calls.push(req.method === 'POST' ? 'L' : 'D' + String((req.url.match(/_(\d{7})(?:-\d+)?$/u) || [])[1]));
+    if (req.method === 'POST') return { status: 200, finalUrl: req.url, contentType: 'application/json', capturedAt: at,
+      body: JSON.stringify({ total: 3, jobPostings: JSON.parse(req.body).offset === 0 ? list : [] }) };
+    if (req.url.endsWith('_1234569')) return { status: 200, finalUrl: req.url, contentType: 'application/json', capturedAt: at, body: detail('1234569') };
+    throw Error('Unexpected detail request for a trusted row: ' + req.url);
+  };
+  const fetched = await fetchPfizerWorkdayTraversal(plan, { http: transport, detailHttp: transport, now: () => new Date(at) });
+  assert.equal(fetched.ok, true, JSON.stringify(fetched.failureReason));
+  assert.equal(fetched.payload.jobPostings.length, 3);
+  assert.deepEqual(calls.filter(x => x.startsWith('D')), ['D1234569']);
+  assert.equal(fetched.payload.jobPostings.find(j => j.title === 'List 1234567').locationRaw, 'China - Jilin - BaiCheng');
+});

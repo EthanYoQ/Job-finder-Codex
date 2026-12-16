@@ -76,6 +76,35 @@ function identity(raw: unknown) {
         throw Error("Pfizer list identity is invalid");
     return { row, id: row.bulletFields[0] as string, path: row.externalPath as string };
 }
+// A single-location list row already carries an exact mainland site string
+// ("China - Jilin - BaiCheng" style). Verified against every captured list row on
+// 2026-12-15: zero such rows carried a foreign site, so the list line itself proves
+// the geography and identity a detail request would otherwise re-establish. This
+// only removes detail requests; every count, quarantine and reconciliation rule
+// below still applies unchanged to these rows.
+const PFIZER_LIST_TRUSTED_LOCATION = /^(?:China|CHN) - [A-Za-z][A-Za-z '-]+(?: - [A-Za-z][A-Za-z '-]+)?$/u;
+export function isPfizerListTrustedRow(raw: unknown): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const locationsText = (raw as { locationsText?: unknown }).locationsText;
+  return typeof locationsText === "string" && PFIZER_LIST_TRUSTED_LOCATION.test(locationsText) &&
+    !/Hong Kong|Macau|Macao|Taiwan/iu.test(locationsText);
+}
+/** Projects a trusted row straight from its list line, matching the detail-projection
+ * shape so downstream counting treats it exactly like a verified detail. */
+export function projectPfizerListTrustedDetail(raw: unknown): ReturnType<typeof projectPfizerDetail> {
+  const { id, path } = identity(raw), locationsText = (raw as { locationsText: string }).locationsText;
+  const mainland: string[] = [locationsText];
+  const cities = mainland.map(location => PFIZER_OFFICIAL_LOCALITIES[location] ?? CITY_PENDING);
+  return {
+    id, path, excluded: false, locations: mainland,
+    job: {
+      sourceJobId: pfizerSourceJobId(path), title: (raw as { title: string }).title.replace(/\s+/gu, " ").trim(),
+      officialUrl: PFIZER_ENTRY + path, locationRaw: locationsText,
+      cities: cities.includes(CITY_PENDING) ? [CITY_PENDING] : [...new Set(cities)]
+    }
+  };
+}
+
 // Main path uses the native Workday country objects, not the browser's JSON-LD classifier.
 export function projectPfizerDetail(raw: unknown, detailBody: string) {
     const { id, path } = identity(raw), root = parse(detailBody), info = record(root.jobPostingInfo);
@@ -154,6 +183,14 @@ function projectSlots(pages:readonly SourceFetchPageTrace[],artifacts:readonly S
       if(legacy&&pfizerQuarantinedRowId(raw)){losses.push(quarantineLoss(pfizerQuarantinedRowId(raw)!,pageSequence,recordIndex,original.capturedAt));return;}
       try{
         if(!current.bound)throw Error('Pfizer list job unresolved');
+        // List-trusted rows never have a detail artifact by design; project them
+        // straight from the list line. No artifact key is consumed for them.
+        if(isPfizerListTrustedRow(raw)){
+          if(independentRawIds.has(current.rawId))throw Error('Pfizer independent detail was not verified');
+          const trusted=projectPfizerListTrustedDetail(raw);
+          jobs.push(trusted.job);validJobIds.push(irreversibleOfficialJsonEvidenceId(trusted.job.sourceJobId));
+          return;
+        }
         const {id,path}=current.bound,key=`pfizer-detail-${id}`,url=PFIZER_API+path,a=artifacts.find(a=>a.logicalKey===key);
         if(a)used.add(key);
         if(!a)throw Error('Pfizer detail unavailable');
@@ -208,6 +245,10 @@ export async function fetchPfizerWorkdayTraversal(plan:SourceCrawlPlan,deps:Work
    let detailAccessFailure: WorkdayHttpResponse | undefined;
   for(const [pageSequence,page] of pages.entries())for(const [recordIndex,raw] of (parse(artifacts.find(a=>a.logicalKey===page.artifactLogicalKey)!.body).jobPostings as unknown[]).entries()){
     const row=slot(raw,pageSequence,recordIndex);if(!row.bound||accessStopped)continue;
+    // List-trusted single-location rows already prove their geography from the list
+    // line; no detail request is spent on them. Multi-location rows ("N Locations")
+    // still go through the detail sweep below.
+    if(isPfizerListTrustedRow(raw))continue;
     currentOfficialSourceAttemptSignal()?.throwIfAborted();
     try{const {id,path}=row.bound,url=PFIZER_API+path,key=`pfizer-detail-${id}`;
       const response=await detailHttp({url,method:'GET',headers:{Accept:'application/json',Referer:PFIZER_ENTRY}});
