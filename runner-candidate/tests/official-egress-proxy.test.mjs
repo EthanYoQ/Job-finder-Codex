@@ -27,10 +27,10 @@ test("matchesOfficialEgressProxyHost routes only allowlisted China/rate-limited 
   assert.equal(matchesOfficialEgressProxyHost("https://daiichisankyo.cnstaff.com/recruit", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.qilu-pharma.com/JobPosting_list.html", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://jobs.sanofi.cn/foo", env), true);
-  // 2026-12-19: pfizer.wd1 and jj.wd5 moved to the publisher egress proxy after the
-  // collector's direct IP was throttled to ~13 / ~4 requests per round by Cloudflare.
-  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), true);
-  assert.equal(matchesOfficialEgressProxyHost("https://jj.wd5.myworkdayjobs.com/wday/cxs/jj/JJ/jobs", env), true);
+  // The 2026-12-19 proxy experiment showed the challenge is egress-IP independent
+  // (publisher IP 43.108.20.246 challenged at the same point), so pfizer/jj stay direct.
+  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), false);
+  assert.equal(matchesOfficialEgressProxyHost("https://jj.wd5.myworkdayjobs.com/wday/cxs/jj/JJ/jobs", env), false);
   assert.equal(matchesOfficialEgressProxyHost("https://biibhr.wd3.myworkdayjobs.com/wday/cxs/biibhr/external/jobs", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://cdn.myworkdaycdn.com/app.js", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.myworkday.com/", env), true);
