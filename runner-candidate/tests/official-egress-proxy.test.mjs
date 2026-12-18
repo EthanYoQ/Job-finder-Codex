@@ -27,15 +27,15 @@ test("matchesOfficialEgressProxyHost routes only allowlisted China/rate-limited 
   assert.equal(matchesOfficialEgressProxyHost("https://daiichisankyo.cnstaff.com/recruit", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.qilu-pharma.com/JobPosting_list.html", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://jobs.sanofi.cn/foo", env), true);
-  // pfizer.wd1 was moved off the proxy on 2026-12-14 (publisher egress accumulated a
-  // Cloudflare volume penalty there; it now runs direct from the collector like jj.wd5).
-  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), false);
+  // 2026-12-19: pfizer.wd1 and jj.wd5 moved to the publisher egress proxy after the
+  // collector's direct IP was throttled to ~13 / ~4 requests per round by Cloudflare.
+  assert.equal(matchesOfficialEgressProxyHost("https://pfizer.wd1.myworkdayjobs.com/wday/cxs/pfizer/PfizerCareers/jobs", env), true);
+  assert.equal(matchesOfficialEgressProxyHost("https://jj.wd5.myworkdayjobs.com/wday/cxs/jj/JJ/jobs", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://biibhr.wd3.myworkdayjobs.com/wday/cxs/biibhr/external/jobs", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://cdn.myworkdaycdn.com/app.js", env), true);
   assert.equal(matchesOfficialEgressProxyHost("https://www.myworkday.com/", env), true);
 
   assert.equal(matchesOfficialEgressProxyHost("https://www.novartis.com.cn/careers", env), false);
-  assert.equal(matchesOfficialEgressProxyHost("https://jj.wd5.myworkdayjobs.com/wday/cxs/jj/JJ/jobs", env), false);
   assert.equal(matchesOfficialEgressProxyHost("https://hspharm.zhiye.com/social", {}), false);
   assert.equal(matchesOfficialEgressProxyHost("https://hspharm.zhiye.com/social", { JOBFINDER_EGRESS_PROXY_URL: "not-a-url" }), false);
   assert.equal(matchesOfficialEgressProxyHost("https://hspharm.zhiye.com/social", { JOBFINDER_EGRESS_PROXY_URL: "http://evil.example:18080" }), false);
