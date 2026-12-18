@@ -35,7 +35,12 @@ const defaultMaxSpacingMs = 3_200;
  * challenges after ~24 requests/minute from one egress IP while jj.wd5 tolerates far more.
  * A 5s floor keeps this host at or below 12 requests/minute on the shared cursor. */
 export const WORKDAY_TENANT_MIN_SPACING_MS: Readonly<Record<string, number>> = Object.freeze({
-  "pfizer.wd1.myworkdayjobs.com": 5_000
+  "pfizer.wd1.myworkdayjobs.com": 5_000,
+  // 2026-12-18 measured: jj.wd5 now challenges after only ~4 list requests per round
+  // (58 KB pages) at the 2.2-3.2s family spacing, while the same probe from the same
+  // IP succeeds when spaced out. Same CXS floor as pfizer; family spacing stays for
+  // non-CXS page operations.
+  "jj.wd5.myworkdayjobs.com": 5_000
 });
 const challengeCooldownStepsMs = [5 * 60_000, 10 * 60_000, 20 * 60_000, 30 * 60_000] as const;
 const plainRateLimitCooldownMs = 60_000;

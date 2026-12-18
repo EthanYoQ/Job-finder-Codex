@@ -241,6 +241,13 @@ export async function fetchPfizerWorkdayTraversal(plan:SourceCrawlPlan,deps:Work
     closed=true;break;
   }
   if(!closed)throw Error('Pfizer reached resource page budget without terminal proof');
+  // 2026-12-18 measured: Cloudflare accepts 14 list requests then challenges within
+  // ~16 requests of one continuous burst. Give the detail sweep a quiet gap after
+  // the list fan. Only the production default transports pause; injected test
+  // transports (deps.http/detailHttp) skip the wait so unit suites stay fast.
+  if(deps.http===undefined&&deps.detailHttp===undefined){
+    await new Promise(r=>setTimeout(r,180_000));
+  }
   let accessStopped=false;
    let detailAccessFailure: WorkdayHttpResponse | undefined;
   for(const [pageSequence,page] of pages.entries())for(const [recordIndex,raw] of (parse(artifacts.find(a=>a.logicalKey===page.artifactLogicalKey)!.body).jobPostings as unknown[]).entries()){
