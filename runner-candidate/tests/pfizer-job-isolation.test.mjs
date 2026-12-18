@@ -7,7 +7,7 @@ import {identityForSource, loadDirectPlans} from '../scripts/direct-round.ts';
 import {runP0CrawlBatch} from '../src/crawler/runCrawlBatch.ts';
 import {withPortableCrawlLease} from '../src/crawler/portableCrawlLease.ts';
 import {memoryDb} from './memory-db.mjs';
-import {fetchPfizerWorkdayTraversal,PFIZER_API,PFIZER_ENTRY,PFIZER_CHINA,replayPfizerWorkdayTraversal} from '../src/crawler/pfizerWorkdayTraversal.ts';
+import {fetchPfizerWorkdayTraversal,projectPfizerDetail,PFIZER_API,PFIZER_ENTRY,PFIZER_CHINA,replayPfizerWorkdayTraversal} from '../src/crawler/pfizerWorkdayTraversal.ts';
 import {sourcePlanConfigSha256} from '../src/crawler/sourcePlan.ts';
 import {irreversibleOfficialJsonEvidenceId} from '../src/crawler/officialJsonEvidence.ts';
 import {canonicalStringSetSha256} from '../src/crawler/sourceFetchEvidence.ts';
@@ -218,4 +218,18 @@ test('Pfizer list-trusted single-location rows spend no detail request', async (
   assert.equal(fetched.payload.jobPostings.length, 3);
   assert.deepEqual(calls.filter(x => x.startsWith('D')), ['D1234569']);
   assert.equal(fetched.payload.jobPostings.find(j => j.title === 'List 1234567').locationRaw, 'China - Jilin - BaiCheng');
+});
+
+test('Pfizer keeps a globally posted multi-location role whose locations include mainland China', () => {
+  const id = '4969187', path = '/job/Poland---Warsaw/Senior-Manager--I-I-Real-World-Evidence-Scientist-Epidemiologist-_4969187';
+  const row = { title: 'Senior Manager, I&I Real-World Evidence Scientist/Epidemiologist', bulletFields: [id], externalPath: path, locationsText: '27 Locations' };
+  const info = { jobReqId: id, title: row.title, jobPostingSiteId: 'PfizerCareers', externalUrl: PFIZER_ENTRY + path,
+    posted: true, canApply: true, jobDescription: '<p>Role description</p>', location: 'Poland - Warsaw',
+    additionalLocations: ['Mexico - Mexico City', 'Japan - Tokyo', 'China - Shanghai - Shanghai'],
+    country: { descriptor: 'Poland', id: '131d5ac7e3ee4d7b962bdc96e498e412' },
+    jobRequisitionLocation: { country: { descriptor: 'Poland', id: '131d5ac7e3ee4d7b962bdc96e498e412', alpha2Code: 'PL' } } };
+  const projected = projectPfizerDetail(row, JSON.stringify({ jobPostingInfo: info }));
+  assert.equal(projected.excluded, false);
+  assert.deepEqual(projected.job.cities, ['上海']);
+  assert.equal(projected.job.locationRaw, 'Poland - Warsaw | Mexico - Mexico City | Japan - Tokyo | China - Shanghai - Shanghai');
 });

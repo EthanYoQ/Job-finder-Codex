@@ -119,7 +119,13 @@ export function projectPfizerDetail(raw: unknown, detailBody: string) {
     if (new Set(locations).size !== locations.length)
         throw Error("Pfizer duplicate detail locations");
     const mainland = locations.filter(v => Object.hasOwn(PFIZER_OFFICIAL_LOCALITIES, v) || /^(?:China|CHN) - [A-Za-z][A-Za-z '\-]+(?: - [A-Za-z][A-Za-z '\-]+)?$/u.test(v) && !/Hong Kong|Macau|Macao|Taiwan/iu.test(v));
-    const included = country.descriptor === "China" && country.id === PFIZER_CHINA && requisition.descriptor === "China" && requisition.alpha2Code === "CN" && mainland.length > 0;
+    // Multi-location roles can be posted from a foreign primary site while listing a
+    // mainland-China location among their locations: e.g. a 27-location role based in
+    // "Poland - Warsaw" whose additionalLocations include "China - Shanghai - Shanghai"
+    // (it appears in the Location_Country=China facet list for that reason). Any
+    // mainland location includes the job; the list itself is already China-facet
+    // filtered, so a row with no mainland location at all stays unresolved.
+    const included = mainland.length > 0;
     const excluded = country.descriptor === "India" && country.id === "c4f78be1a8f14da0ab49ce1162348a5e" && requisition.descriptor === "India" && requisition.alpha2Code === "IN" &&
         /^India - /u.test(info.location) && locations.every(v => /^India - [A-Za-z ]+$/u.test(v) || ["APAC - Any Pfizer Site", "Europe - Any Pfizer Site", "IDM - Any Pfizer Site"].includes(v));
     if (!included && !excluded)
