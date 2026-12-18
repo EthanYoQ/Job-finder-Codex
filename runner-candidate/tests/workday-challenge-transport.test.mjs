@@ -97,3 +97,24 @@ test("GET invocations carry no method flag and no body", () => {
   assert.ok(!args.includes("--data-binary"));
   assert.equal(args.indexOf("-x"), -1);
 });
+
+test("curl invocations persist Cloudflare visitor cookies in a jar", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const directory = await mkdtemp(join(tmpdir(), "workday-cookie-jar-"));
+  try {
+    const jar = join(directory, "workday-cookies-jj.wd5.myworkdayjobs.com.txt");
+    // Missing jar: only -c (write) is passed so curl starts a fresh jar without failing.
+    const fresh = buildCurlInvocation({ url: jj, method: "POST", headers: { Accept: "application/json" }, body: "{}",
+      maxTimeSeconds: 45, bodyFilePath: "/tmp/body", cookieJarPath: jar });
+    assert.equal(fresh.args[fresh.args.indexOf("-c") + 1], jar);
+    assert.equal(fresh.args.indexOf("-b"), -1);
+    // Existing jar: both -b (replay __cf_bm/__cflb/_cfuvid) and -c are passed.
+    await writeFile(jar, "#HttpOnly_.jj.wd5.myworkdayjobs.com\tTRUE\t/\tTRUE\t0\t__cf_bm\tabc\n", "utf8");
+    const replayed = buildCurlInvocation({ url: jj, method: "GET", headers: { Accept: "application/json" },
+      maxTimeSeconds: 45, bodyFilePath: "/tmp/body", cookieJarPath: jar });
+    assert.equal(replayed.args[replayed.args.indexOf("-b") + 1], jar);
+    assert.equal(replayed.args[replayed.args.indexOf("-c") + 1], jar);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { currentOfficialSourceAttemptSignal, officialHttpTimeoutMs } from "./officialHttpRuntimeLimits";
-import { isWorkdayChallengeHtml, noteWorkdaySuccess, recordWorkdayAccessResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
+import { currentWorkdayPolicyRoot, isWorkdayChallengeHtml, noteWorkdaySuccess, recordWorkdayAccessResponse, waitForWorkdayRequest } from "./workdayRequestPolicy";
 import { recordOfficialHttpResponse } from "./sourceTransportObservation";
 import { parseOfficialRetryAfter } from "./officialRetryAfter";
 import { officialEgressProxyProxyUrl } from "./officialEgressProxy";
@@ -88,6 +89,10 @@ export function buildCurlInvocation(input: {
   proxyUrl?: string;
   maxTimeSeconds: number;
   bodyFilePath: string;
+  /** Persistent cookie jar: Cloudflare sets __cf_bm/__cflb/_cfuvid on Workday responses and
+   * challenges cookie-less clients after a handful of requests. Replaying the jar keeps the
+   * visitor cookie on every request. */
+  cookieJarPath?: string;
 }): CurlInvocation {
   const args: string[] = [
     "-sS",
@@ -97,6 +102,10 @@ export function buildCurlInvocation(input: {
     "-o", input.bodyFilePath,
     "-w", "%{http_code}\t%{url_effective}\t%header{content-type}\t%header{retry-after}\t%header{cf-mitigated}"
   ];
+  if (input.cookieJarPath) {
+    if (existsSync(input.cookieJarPath)) args.push("-b", input.cookieJarPath);
+    args.push("-c", input.cookieJarPath);
+  }
   if (input.proxyUrl) args.push("-x", input.proxyUrl);
   if (input.method === "POST") args.push("-X", "POST");
   for (const [name, value] of Object.entries(input.headers)) {
@@ -177,6 +186,13 @@ export async function executeWorkdayChallengeTransportRequest(
   const signal = currentOfficialSourceAttemptSignal();
   await waitForWorkdayRequest(request.url, signal);
   const proxyUrl = officialEgressProxyProxyUrl(request.url);
+  // Persist Cloudflare visitor cookies per tenant across requests and rounds
+  // (__cf_bm/__cflb/_cfuvid + Workday session cookies). Without a jar, curl sends no
+  // cookies and Cloudflare challenges the cookie-less client after ~13 requests.
+  const cookieJarPath = join(
+    currentWorkdayPolicyRoot() ?? tmpdir(),
+    `workday-cookies-${new URL(request.url).hostname}.txt`
+  );
   const directory = await mkdtemp(join(tmpdir(), `workday-curl-${randomUUID().slice(0, 8)}-`));
   const bodyFilePath = join(directory, "body");
   try {
@@ -187,7 +203,8 @@ export async function executeWorkdayChallengeTransportRequest(
       ...("body" in request && request.body !== undefined ? { body: request.body } : {}),
       ...(proxyUrl ? { proxyUrl } : {}),
       maxTimeSeconds: officialHttpTimeoutMs() / 1000,
-      bodyFilePath
+      bodyFilePath,
+      cookieJarPath
     });
     const { outcome } = await runCurl(invocation, signal);
     const body = await readFile(bodyFilePath, "utf8");

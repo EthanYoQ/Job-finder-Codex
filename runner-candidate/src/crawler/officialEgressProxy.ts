@@ -12,14 +12,11 @@ export const DEFAULT_OFFICIAL_EGRESS_PROXY_HOSTS = Object.freeze([
   "daiichisankyo.cnstaff.com",
   "www.qilu-pharma.com",
   "jobs.sanofi.cn",
-  // 2026-12-19: the collector's direct IP has been challenged by these two tenants
-  // after only ~4 (jj.wd5) / ~13 (pfizer.wd1) requests in a round — every round since
-  // 12-15/12-16 has failed at the same spot, while the publisher egress IP has been
-  // quiet for both tenants for days (pfizer moved off it 12-14, jj never used it in
-  // production). Route both through the publisher egress proxy for a fresh per-IP
-  // budget; biibhr.wd3 already uses this path successfully every day.
-  "jj.wd5.myworkdayjobs.com",
-  "pfizer.wd1.myworkdayjobs.com",
+  // 2026-12-19 retry via the publisher egress IP was challenged identically (429 page
+  // Client IP 43.108.20.246 after 13 list requests + first detail; jj after ~5), so the
+  // challenge is not egress-IP specific — the missing piece is the Cloudflare visitor
+  // cookie (__cf_bm etc.), see workdayChallengeTransport cookie jar. jj.wd5 and
+  // pfizer.wd1 stay direct from the collector.
   "biibhr.wd3.myworkdayjobs.com",
   ".myworkdaycdn.com",
   "www.myworkday.com"
