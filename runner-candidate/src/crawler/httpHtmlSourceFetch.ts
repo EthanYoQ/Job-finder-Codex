@@ -1,4 +1,5 @@
 import { acquireNovartisNativePartitions } from "./novartisNativePartitions";
+import { createNovartisBrowserFallbackHttpClient } from "./novartisBrowserHtmlClient";
 import {isolateHtmlJobRows,htmlRowObservationId} from './htmlJobQuarantine';
 import {isSanofiChinesePlan,createSanofiChineseSourceFetch,SANOFI_CN_ENTRY} from "./sanofiChineseNative";
 import { projectKelunMainlandFetch } from "./kelunMainlandScope";
@@ -69,9 +70,18 @@ const TEVA_EMBEDDED_ZERO_LOCATOR =
 
 export function createPresenceCheckedHttpHtmlSourceFetch(deps: HttpHtmlSourceFetchDeps = {}): SourceFetchFunction {
   const fetch = createHttpHtmlSourceFetch(deps);
-  return async (plan, tracker) => hasNovartisOfficialPresencePlan(plan)
-    ? acquireNovartisNativePartitions(plan, deps.http ?? defaultHttpHtmlClient)
-    : fetch(plan, tracker);
+  return async (plan, tracker) => {
+    if (!hasNovartisOfficialPresencePlan(plan)) return fetch(plan, tracker);
+    if (deps.http) return acquireNovartisNativePartitions(plan, deps.http);
+    // Novartis is behind a Cloudflare managed challenge that rejects plain HTTP; fall back
+    // to the production browser only when the HTTP transport actually receives a challenge.
+    const session = createNovartisBrowserFallbackHttpClient(defaultHttpHtmlClient);
+    try {
+      return await acquireNovartisNativePartitions(plan, session.http);
+    } finally {
+      await session.close();
+    }
+  };
 }
 
 export function createHttpHtmlSourceFetch(
