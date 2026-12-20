@@ -209,6 +209,11 @@ const CHILD_ENVIRONMENT_ALLOWLIST = new Set([
   "LC_ALL",
   "LOGNAME",
   "NODE_ENV",
+  // InstaBox preloads /usr/local/lib/instabox/headed-browser.cjs via NODE_OPTIONS: it turns a
+  // Playwright headless launch on the machine's display (:1) into a headed browser. Without
+  // NODE_OPTIONS the isolated validator child stays headless and Cloudflare challenges it
+  // with 429 — every run since the Workday migration failed exactly this way.
+  "NODE_OPTIONS",
   "NODE_EXTRA_CA_CERTS",
   "PATH",
   "PATHEXT",
