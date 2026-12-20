@@ -166,6 +166,7 @@ test("bGradeValidatorChildEnvironment keeps egress proxy vars while scrubbing se
       PATH: "/usr/bin",
       JOBFINDER_EGRESS_PROXY_URL: "http://127.0.0.1:18080",
       JOBFINDER_EGRESS_PROXY_HOSTS: ".example.cn",
+      NODE_OPTIONS: "--require /usr/local/lib/instabox/headed-browser.cjs",
       DATABASE_URL: "secret",
       INSTABOX_API_KEY: "secret"
     },
@@ -180,6 +181,9 @@ test("bGradeValidatorChildEnvironment keeps egress proxy vars while scrubbing se
   );
   assert.equal(childEnv.JOBFINDER_EGRESS_PROXY_URL, "http://127.0.0.1:18080");
   assert.equal(childEnv.JOBFINDER_EGRESS_PROXY_HOSTS, ".example.cn");
+  // InstaBox's headed-browser preload must reach the validator child: without NODE_OPTIONS the
+  // headless Chromium is challenged by Cloudflare with 429 (B_GRADE_OFFICIAL_ACCESS_RESTRICTED).
+  assert.equal(childEnv.NODE_OPTIONS, "--require /usr/local/lib/instabox/headed-browser.cjs");
   assert.equal(childEnv.DATABASE_URL, undefined);
   assert.equal(childEnv.INSTABOX_API_KEY, undefined);
 });
