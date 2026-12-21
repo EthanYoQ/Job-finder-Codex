@@ -114,18 +114,29 @@ export function replayPfizerRenderedRow(row: OfficialJsonRenderedRawRow, index: 
     if (row.scopeMarker !== countries || row.rawEvidenceId !== irreversibleOfficialJsonEvidenceId(raw.officialId) || row.sourceJobId !== `workday:sha256:${createHash("sha256").update(raw.externalPath).digest("hex")}`)
         throw Error("Pfizer rendered row commitment mismatch");
     const locations: string[] = raw.renderedLocations;
-    let decision: OfficialJsonRenderedRawRow["scopeDecision"];
-    if (countries === "China" && typeof address.addressLocality === "string" && /^(?:CHN|China) - /u.test(address.addressLocality) &&
-        locations.some(v => /^(?:China|CHN) - /u.test(v) && !/Hong Kong|Taiwan|Macau|Macao/iu.test(v)))
-        decision = "INCLUDED_MAINLAND";
-    else if (countries === "India" && typeof address.addressLocality === "string" && /^IND - /u.test(address.addressLocality) && /^India - /u.test(locations[0]!) &&
-        locations.every(v => /^India - [A-Za-z ]+$/u.test(v) || ["APAC - Any Pfizer Site", "Europe - Any Pfizer Site", "IDM - Any Pfizer Site"].includes(v)))
-        decision = "EXCLUDED_AUDITED";
-    else
-        throw Error("Pfizer rendered country is unknown or conflicting");
+    const decision = pfizerRenderedScopeDecision(countries, address.addressLocality, locations);
     if (row.scopeDecision !== decision)
         throw Error("Pfizer rendered scope decision mismatch");
     return decision;
+}
+
+/** Classify a rendered Pfizer detail from its country and all rendered locations.
+ * The China and India branches stay as audited; a role whose primary country is foreign but
+ * whose (expanded) locations include a mainland-China office is included — same rule as the
+ * main API projection (#108). Rendered multi-location details collapse to the first five
+ * locations until "View All N Locations" is expanded. */
+export function pfizerRenderedScopeDecision(
+    country: unknown, addressLocality: unknown, locations: readonly string[]
+): OfficialJsonRenderedRawRow["scopeDecision"] {
+    if (country === "China" && typeof addressLocality === "string" && /^(?:CHN|China) - /u.test(addressLocality) &&
+        locations.some(v => /^(?:China|CHN) - /u.test(v) && !/Hong Kong|Taiwan|Macau|Macao/iu.test(v)))
+        return "INCLUDED_MAINLAND";
+    if (country === "India" && typeof addressLocality === "string" && /^IND - /u.test(addressLocality) && /^India - /u.test(locations[0]!) &&
+        locations.every(v => /^India - [A-Za-z ]+$/u.test(v) || ["APAC - Any Pfizer Site", "Europe - Any Pfizer Site", "IDM - Any Pfizer Site"].includes(v)))
+        return "EXCLUDED_AUDITED";
+    if (locations.some(v => /^(?:China|CHN) - /u.test(v) && !/Hong Kong|Taiwan|Macau|Macao/iu.test(v)))
+        return "INCLUDED_MAINLAND";
+    throw Error("Pfizer rendered country is unknown or conflicting");
 }
 
 export function assertPfizerRenderedPage(page: OfficialJsonRenderedPageCapture): void {
@@ -268,6 +279,27 @@ export async function capturePfizerRenderedTraversal(page: import("playwright-co
                     await detail!.locator('[data-automation-id="jobPostingHeader"]').waitFor({ state: "visible", timeout: 60000 });
                     await detail!.getByRole("button", { name: "Apply", exact: true }).waitFor({ state: "visible", timeout: 30000 });
                 });
+                // Multi-location details collapse to five locations behind a "View All N
+                // Locations" control. Expand it so a mainland location beyond the first five
+                // (e.g. a global role posted from Poland with China - Shanghai among 27
+                // locations) is visible to the independent scope classifier.
+                const collapsedLocations = detail!.locator('[data-automation-id="locationButton-collapsed"]');
+                if (await collapsedLocations.count() === 1) {
+                    await untilAccessDenied(async () => {
+                        await collapsedLocations.scrollIntoViewIfNeeded().catch(() => undefined);
+                        await collapsedLocations.click();
+                    });
+                    await detail!.waitForFunction(() => {
+                        const extra = document.querySelectorAll('[data-automation-id="job-posting-details"] [data-automation-id="additionalLocations"] dd');
+                        return extra.length > 0 || !document.querySelector('[data-automation-id="locationButton-collapsed"]');
+                    }, undefined, { timeout: 15000 }).catch(() => undefined);
+                }
+                // The first five locations stay in the main "locations" list; "View All N
+                // Locations" renders the remaining entries in [data-automation-id=additionalLocations].
+                const renderedLocations = [
+                    ...await detail!.locator('[data-automation-id="job-posting-details"] [data-automation-id="locations"] dd').allTextContents(),
+                    ...await detail!.locator('[data-automation-id="job-posting-details"] [data-automation-id="additionalLocations"] dd').allTextContents()
+                ].map(v => v.trim());
                 const jsons = await detail!.locator('script[type="application/ld+json"]').allTextContents();
                 if (jsons.length !== 1)
                     throw Error("Pfizer native detail has ambiguous JSON-LD");
@@ -275,10 +307,10 @@ export async function capturePfizerRenderedTraversal(page: import("playwright-co
                 const rawPayload = { capturedAt: new Date().toISOString(), officialId: id, externalPath: path, title: link.title, detailUrl: link.href,
                     renderedTitle: (await detail!.locator('[data-automation-id="jobPostingHeader"]').innerText()).trim(),
                     renderedId: (await detail!.locator('[data-automation-id="job-posting-details"] [data-automation-id="requisitionId"] dd').innerText()).trim(),
-                    renderedLocations: (await detail!.locator('[data-automation-id="job-posting-details"] [data-automation-id="locations"] dd').allTextContents()).map(v => v.trim()),
+                    renderedLocations,
                     applyEnabled: await detail!.getByRole("button", { name: "Apply", exact: true }).isEnabled(), jsonLd: JSON.stringify({"@type":ld["@type"],identifier:ld.identifier,title:ld.title,jobLocation:ld.jobLocation,datePosted:ld.datePosted}), jsonLdRepresentation: "SCOPE_FIELDS", documentTitle: await detail!.title() };
                 const marker = object(object(ld.jobLocation).address).addressCountry;
-                const row: OfficialJsonRenderedRawRow = { sourceJobId: `workday:sha256:${createHash("sha256").update(path).digest("hex")}`, rawEvidenceId: irreversibleOfficialJsonEvidenceId(id), scopeMarker: String(marker), scopeDecision: marker === "China" ? "INCLUDED_MAINLAND" : "EXCLUDED_AUDITED", recordIndex, rawPayload };
+                const row: OfficialJsonRenderedRawRow = { sourceJobId: `workday:sha256:${createHash("sha256").update(path).digest("hex")}`, rawEvidenceId: irreversibleOfficialJsonEvidenceId(id), scopeMarker: String(marker), scopeDecision: pfizerRenderedScopeDecision(marker, object(object(ld.jobLocation).address).addressLocality, renderedLocations), recordIndex, rawPayload };
                 replayPfizerRenderedRow(row, recordIndex);
                 accessSignal.throwIfAborted();
                 rawRows.push(row);
