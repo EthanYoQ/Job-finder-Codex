@@ -4115,7 +4115,7 @@ function strictCnstaffRequestContracts(
       const quarantine=evidence.jobQuarantines?.find(q=>q.pageSequence===index&&q.recordIndex===rowIndex);
       if(quarantine){
         if(!isDeepStrictEqual(quarantine,cnstaffJobQuarantine(raw,plan.source.officialEntryUrl,index,rowIndex,logicalKey,quarantine.code)))return false;
-        const row=strictRecord(raw),id=row?(strictGateString(row.job_publish_id)??strictGateString(row.job_id)):undefined;
+        const row=strictRecord(raw),id=row?(strictGateIdText(row.job_publish_id)??strictGateIdText(row.job_id)):undefined;
         rawIds.push(strictGateEvidenceId(id??[index,rowIndex,raw]));continue;
       }
       const parsed = strictCnstaffChinaRecord(raw);
@@ -4212,8 +4212,8 @@ function strictJobsynChinaRecord(value: unknown): { id: string } | undefined {
 function strictCnstaffChinaRecord(value: unknown): { officialId: string; detailId: string } | undefined {
   const record = strictRecord(value);
   if (!record) return undefined;
-  const officialId = strictGateFirstString(record, ["job_publish_id", "job_id"]);
-  const detailId = strictGateFirstString(record, ["job_id"]) ?? officialId;
+  const officialId = strictGateFirstId(record, ["job_publish_id", "job_id"]);
+  const detailId = strictGateFirstId(record, ["job_id"]) ?? officialId;
   const title = strictNonblankText(record.job_name_show) ?? strictNonblankText(record.job_name);
   const location = strictNonblankText(record.job_address_name) ?? strictNonblankText(record.job_workplace);
   if (!officialId || !detailId || !strictGateSafeId(officialId) || !strictGateSafeId(detailId) ||
@@ -4224,6 +4224,24 @@ function strictCnstaffChinaRecord(value: unknown): { officialId: string; detailI
 function strictGateFirstString(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
   for (const key of keys) {
     const value = strictGateString(record[key]);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/** cnstaff ids flipped from JSON strings to JSON numbers on 2026-12-22; the adapter's
+ * stringValue() already accepts numbers, so the strict replay must read the same ids.
+ * Only safe non-negative integers may be coerced — anything else stays unresolved. */
+function strictGateIdText(value: unknown): string | undefined {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? String(value) : undefined;
+  }
+  return strictGateString(value);
+}
+
+function strictGateFirstId(record: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = strictGateIdText(record[key]);
     if (value !== undefined) return value;
   }
   return undefined;
