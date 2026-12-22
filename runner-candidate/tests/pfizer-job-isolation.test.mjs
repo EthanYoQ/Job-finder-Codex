@@ -233,3 +233,14 @@ test('Pfizer keeps a globally posted multi-location role whose locations include
   assert.deepEqual(projected.job.cities, ['上海']);
   assert.equal(projected.job.locationRaw, 'Poland - Warsaw | Mexico - Mexico City | Japan - Tokyo | China - Shanghai - Shanghai');
 });
+
+test('Pfizer rendered scope decision includes a foreign-primary role whose expanded locations include mainland China', async () => {
+  const { pfizerRenderedScopeDecision } = await import('../src/crawler/pfizerRenderedTraversal.ts');
+  const poland = ['Poland - Warsaw', 'Mexico - Mexico City', 'Japan - Tokyo', 'Greece - Thessaloniki Pylaia', 'Greece-Thessaloniki Chortiatis', 'Denmark - Ballerup', 'China - Shanghai - Shanghai'];
+  assert.equal(pfizerRenderedScopeDecision('Poland', 'POL - Warsaw', poland), 'INCLUDED_MAINLAND');
+  assert.equal(pfizerRenderedScopeDecision('China', 'CHN - Shanghai', ['China - Shanghai - Shanghai']), 'INCLUDED_MAINLAND');
+  assert.equal(pfizerRenderedScopeDecision('India', 'IND - Mumbai', ['India - Mumbai']), 'EXCLUDED_AUDITED');
+  // Without the expanded locations the first five hide the mainland office: still unresolved.
+  assert.throws(() => pfizerRenderedScopeDecision('Poland', 'POL - Warsaw', poland.slice(0, 5)), /unknown or conflicting/);
+  assert.throws(() => pfizerRenderedScopeDecision('Poland', 'POL - Warsaw', poland.slice(0, 5).concat(['Mexico - Monterrey'])), /unknown or conflicting/);
+});
