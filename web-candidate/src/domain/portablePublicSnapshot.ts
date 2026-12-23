@@ -152,8 +152,8 @@ const PRIOR_COMMITTED_CONFIG_HASHES: Readonly<Record<string, { current: string; 
     prior: ["eb4583bc629171783b293f162837776c6f68e63b7e81cc40540b83aed6e06694"]
   },
   "source-johnson-innovative-medicine-social": {
-    current: "74411a508d16702fdd406c3dd5c05727c163d22d85305047f5ba968901c04b15",
-    prior: ["511deb35077ee9a0592517cacc5cfd054b5a577f3f80aac539f189584d60b507", "80d9610e77965de2e15efba070735e77227c70efedb543d110bb259f75782cf3"]
+    current: "8ca23dce8bc7558e3e369ac10e51d2d147e6e6c105f7e412c3873e699e064866",
+    prior: ["74411a508d16702fdd406c3dd5c05727c163d22d85305047f5ba968901c04b15", "511deb35077ee9a0592517cacc5cfd054b5a577f3f80aac539f189584d60b507", "80d9610e77965de2e15efba070735e77227c70efedb543d110bb259f75782cf3"]
   },
   "source-pfizer-china-social": {
     current: "84aaab8bad3579630eec1b12d3f09236755b3a25d0b7751ca8584a9a53a83413",
