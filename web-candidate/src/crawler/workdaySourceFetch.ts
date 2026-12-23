@@ -275,6 +275,7 @@ export const JNJ_AUDITED_FOREIGN_DESCRIPTOR_ALIASES = [
   "SE007 Stockholm",
   "Ankara, Turkey",
   "Istanbul, Turkey",
+  "Samsun",
   "Remote (US)",
   "Seoul, Korea, Republic of",
   "Alabama (Any City)",
