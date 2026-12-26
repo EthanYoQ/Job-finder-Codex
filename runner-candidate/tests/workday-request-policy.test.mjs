@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { fetchWithOfficialTimeout } from "../src/crawler/officialHttpRuntimeLimits.ts";
 import { assertWorkdayAvailable, noteWorkdaySuccess, observeWorkdayResponse, recordWorkdayAccessResponse, withWorkdayRequestPolicy,
-  workdayRetryAfterHeader } from "../src/crawler/workdayRequestPolicy.ts";
+  workdayRetryAfterHeader, waitForWorkdayRequest } from "../src/crawler/workdayRequestPolicy.ts";
 import { withSourceTransportObservation, retryableTransportFailureFromError,
   safeSourceTransportFailureReason } from "../src/crawler/sourceFetchFailure.ts";
 import { transportFailureDiagnosticBundle } from "../src/crawler/sourceFailureDiagnostics.ts";
@@ -314,4 +314,17 @@ test('an expired challenge ladder never re-enters at its old step on the curl pa
       assert.ok(savedC.hosts[host].until - Date.now() > 4 * 60_000);
     });
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("Pfizer rendered detail navigations pay the 5s tenant floor, not family pacing", async t => {
+  const directory = await localCleanup(t);
+  const detail = "https://pfizer.wd1.myworkdayjobs.com/en-US/PfizerCareers/job/China---Shandong---Taian/---_4967091-1?Location_Country=6cb77610a8a543aea2d6bc10457e35d4";
+  const events = [];
+  await withWorkdayRequestPolicy(directory, async () => {
+    await waitForWorkdayRequest(detail);
+    events.push(Date.now());
+    await waitForWorkdayRequest(detail);
+    events.push(Date.now());
+  });
+  assert.ok(events[1] - events[0] >= 4_900, `gap=${events[1] - events[0]}`);
 });

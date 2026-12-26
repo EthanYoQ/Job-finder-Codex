@@ -43,7 +43,7 @@ for(const mode of ['503','wrong-id','429','iframe-429','list-429','unbound','mal
  }finally{await browser.close();await rm(directory,{recursive:true,force:true});}
 });
 
-for(const encoding of ['identity','gzip'])test(`Pfizer stops waiting after a ${encoding} challenge and persists cooldown`, {timeout:10_000}, async()=>{
+for(const encoding of ['identity','gzip'])test(`Pfizer stops waiting after a ${encoding} challenge and persists cooldown`, {timeout:30_000}, async()=>{
  const directory=await mkdtemp(join(tmpdir(),'pfizer-cooldown-'));
  const browser=await launchBrowser();
  let timer;
@@ -66,7 +66,7 @@ for(const encoding of ['identity','gzip'])test(`Pfizer stops waiting after a ${e
    return route.fulfill({contentType:'text/html',body:listWithoutAdvance+`<button onclick="fetch('${endpoint}')">next</button>`});
   });
   const capture=withWorkdayRequestPolicy(directory,()=>capturePfizerRenderedTraversal(page,undefined,{failureDirectory:directory}));
-  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Waited for a next-page selector after the source blocked access')),4_000);});
+  const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Waited for a next-page selector after the source blocked access')),15_000);});
   await assert.rejects(Promise.race([capture,timeout]),error=>
    error.bGradeIndependentTraversalFailureCode==='B_GRADE_OFFICIAL_ACCESS_RESTRICTED'&&error.sourceFetchStage==='PFIZER_PAGE_ADVANCE');
   assert.equal(nextRequests,1);
