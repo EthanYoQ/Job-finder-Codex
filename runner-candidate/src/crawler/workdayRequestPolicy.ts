@@ -145,11 +145,15 @@ export function assertWorkdayAvailable(url: string): void {
 function tenantApiFloor(url: string, host: string): number | undefined {
   const floor = WORKDAY_TENANT_MIN_SPACING_MS[host];
   if (floor === undefined) return undefined;
-  // Only the CXS data API pays the tenant floor. Rendered-page steps (entry
-  // navigation, page advance clicks on /en-US/PfizerCareers) keep family pacing;
-  // they carry no request volume of their own and slowing them only delays the
-  // failure fast-path during a burst challenge.
-  return new URL(url).pathname.startsWith("/wday/cxs/") ? floor : undefined;
+  if (new URL(url).pathname.startsWith("/wday/cxs/")) return floor;
+  // 2026-12-26: the independent Pfizer traversal loads every rendered detail page
+  // back-to-back. Those document navigations are requests the host sees: at family
+  // pacing (2.2-3.2 s) the traversal sustains ~23 navigations/min — right at the
+  // ~24 requests/min burst that challenges pfizer.wd1 — and all four attempts that
+  // day were answered 429 (one at entry, three at the first detail reads).
+  // Give Pfizer rendered pages the same tenant floor (12 requests/min); jj.wd5 keeps
+  // its CXS-only floor (its independent capture is a DOM snapshot, not this fan-out).
+  return host === "pfizer.wd1.myworkdayjobs.com" ? floor : undefined;
 }
 
 function hostSpacingMs(scope: Scope, host: string, url: string): number {
